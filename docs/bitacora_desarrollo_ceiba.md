@@ -122,8 +122,40 @@ Ajusté la distribución y el espaciado de las secciones para facilitar la compa
 
 Las ocho vistas funcionan con datos locales de ejemplo. El siguiente paso de integración es contrastar los campos y cálculos del frontend con una respuesta de prueba de la API.
 
-Publiqué el prototipo del tablero en Vercel y añadí el enlace al README para que el equipo y el profesor puedan consultarlo.
-### Próximos pasos
+## 28 de noviembre de 2026 · Contrato de la API y publicación del tablero
 
-- [ ] Revisar el contrato de la API con Aura y validar los cálculos con una respuesta de ejemplo acordada.
-- [ ] Subir a `Viviana_branch` los cambios de esta jornada y publicar una versión de prueba para el equipo.
+Guardé en el repositorio el [contrato OpenAPI del tablero](openapi.yaml). El archivo describe las consultas de las ocho vistas y la consulta auxiliar de filtros. Para cada ruta indica qué parámetros recibe y qué campos debe devolver la API. Por ejemplo, la consulta de ventas y ticket recibe un período y, opcionalmente, un departamento.
+
+Comprobé que el proyecto compilaba con `npm run build` y publiqué el prototipo en Vercel. El equipo y el profesor pueden abrir el tablero desde el enlace del [README del dashboard](../dashboard/README.md) y recorrer las ocho vistas con datos de ejemplo.
+
+## 29 de noviembre de 2026 · Primera consulta de la API e integración local
+
+### Desarrollo del resumen de ventas
+
+Implementé en `api/localServer.mjs` la ruta `GET /v1/kpis/sales-summary`. Esta consulta recibe las fechas inicial y final del período y permite filtrar por departamento. Con las filas seleccionadas calcula las ventas netas, la cantidad de facturas, el ticket promedio y las unidades por ticket. En esta etapa, la API utiliza una muestra local.
+
+### Pruebas en Postman
+
+Guardé tres peticiones para comprobar cómo responde la ruta en situaciones diferentes.
+
+| Prueba | Qué consulté | Resultado observado |
+| --- | --- | --- |
+| Santander | Junio de 2026, con `departmentId=68`. | `200 OK`. La API devolvió $10.000.000 en ventas, 200 facturas, $50.000 de ticket promedio y 2,4 unidades por ticket. |
+| Período sin datos | Julio de 2026, un mes sin registros en la muestra. | `200 OK`. La consulta era válida. La API devolvió `hasData: false`, totales en cero y promedios en `null`. |
+| Fechas invertidas | Fecha inicial del 30 de junio y fecha final del 1 de junio. | `400 Bad Request`. La API indicó que la fecha inicial debe ser anterior o igual a la final. |
+
+![Postman: resumen de ventas de Santander en junio de 2026](<images/api-tests/Sales summary - Santander.png>)
+![Postman: respuesta válida para un período sin datos](<images/api-tests/Sales summary - No data.png>)
+![Postman: error de validación por fechas invertidas](<images/api-tests/Sales summary - Invalid dates.png>)
+
+### Conexión con las cuatro tarjetas del tablero
+
+Conecté las cuatro tarjetas de indicadores del tablero local a la API. Al seleccionar Santander, comprobé en la pestaña Red del navegador que el tablero enviaba la petición con `departmentId=68`. La respuesta incluía `netSales: 10000000` y la tarjeta mostraba ese mismo importe con formato colombiano: $10.000.000.
+
+También probé qué ocurre si se interrumpe el servicio. Apagué la API y cambié de departamento: el tablero mostró un mensaje de error y el botón «Reintentar». El mapa, el ranking y las demás vistas siguieron visibles con sus datos de ejemplo. Volví a encender la API y comprobé que «Reintentar» recuperaba las cuatro tarjetas.
+
+### Estado al cierre de la jornada
+
+La integración entre el tablero y la API quedó probada en mi computador. La versión publicada en Vercel para el avance del 30 de noviembre continúa usando los datos de ejemplo del frontend.
+
+El siguiente paso es conectar la consulta de ventas y ticket al esquema `dw` de Neon cuando estén disponibles las tablas cargadas y el acceso de lectura. Para verificar el resultado, compararé las cifras de SQL, la respuesta de la API y las cuatro tarjetas usando el mismo período y departamento.
