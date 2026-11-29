@@ -47,6 +47,6 @@ Selecciona **Boyacá**. Las ventas netas deben mostrar **$13.000.000** y el rank
 
 ## Desarrollo y diseño
 
-El tablero está construido con Next.js, React, JavaScript y CSS Modules. La [página principal](dashboard/app/page.js) reúne las ocho vistas y controla el filtro por departamento. Los [estilos del tablero](dashboard/app/page.module.css) definen su distribución visual.
+El tablero está construido con Next.js, React, JavaScript y CSS Modules. La [página principal](../dashboard/app/page.js) reúne las ocho vistas y controla el filtro por departamento. Los [estilos del tablero](../dashboard/app/page.module.css) definen su distribución visual.
 
 - [Bitácora de desarrollo por fecha](../docs/bitacora_desarrollo_ceiba.md) 

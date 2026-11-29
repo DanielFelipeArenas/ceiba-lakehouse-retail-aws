@@ -122,6 +122,7 @@ Ajusté la distribución y el espaciado de las secciones para facilitar la compa
 
 Las ocho vistas funcionan con datos locales de ejemplo. El siguiente paso de integración es contrastar los campos y cálculos del frontend con una respuesta de prueba de la API.
 
+Publiqué el prototipo del tablero en Vercel y añadí el enlace al README para que el equipo y el profesor puedan consultarlo.
 ### Próximos pasos
 
 - [ ] Revisar el contrato de la API con Aura y validar los cálculos con una respuesta de ejemplo acordada.
