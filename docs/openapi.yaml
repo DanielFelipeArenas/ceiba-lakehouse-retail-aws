@@ -1,0 +1,314 @@
+openapi: 3.0.3
+info:
+  title: Ceiba Sales Dashboard API
+  version: 0.2.0
+  description: >-
+    Technical contract. Dates are inclusive in America/Bogota.
+    Send COP amounts as numbers. Reject invalid dates, inverted ranges
+    and unsupported filters with 400. An empty valid selection returns 200.
+paths:
+  /v1/kpis/sales-summary:
+    get:
+      operationId: getSalesSummary
+      description: "Count each eligible invoice once. Empty result: hasData=false, totals zero, ratios null."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/channelId'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SalesSummary'}
+              example: {"data":{"currency":"COP","hasData":true,"netSales":13000000,"invoiceCount":260,"averageTicket":50000,"unitsPerTicket":2.4}}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/store-ranking:
+    get:
+      operationId: getStoreRanking
+      description: "Sort descending, then storeId ascending. Missing or invalid area yields null salesPerM2, sorted last."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/channelId'
+        - $ref: '#/components/parameters/sortBy'
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/StoreRanking'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/sales-mix:
+    get:
+      operationId: getSalesMix
+      description: "Return channel sales and payment totals independently, each descending. Reject channelId."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SalesMix'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/sales-targets:
+    get:
+      operationId: getSalesTargets
+      description: "Missing target is null. Missing or zero target yields null achievement. Preserve percentages above 100."
+      parameters:
+        - $ref: '#/components/parameters/month'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SalesTargets'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/sales-map:
+    get:
+      operationId: getSalesMap
+      description: "Preserve geography codes as strings including leading zeros."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/channelId'
+        - $ref: '#/components/parameters/groupBy'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SalesMap'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/products:
+    get:
+      operationId: getProducts
+      description: "Compute private label share before limit. A zero denominator yields null."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/channelId'
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/Products'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/sales-by-time:
+    get:
+      operationId: getSalesByTime
+      description: "Group by local weekday, hour and day type. Keep types separate when omitted. Reject channelId."
+      parameters:
+        - $ref: '#/components/parameters/startDate'
+        - $ref: '#/components/parameters/endDate'
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/storeId'
+        - $ref: '#/components/parameters/dayType'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/SalesByTime'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/stores/open-status:
+    get:
+      operationId: getOpenStatus
+      description: "Use the applicable schedule in Colombia, including overnight shifts. Opening inclusive, closing exclusive."
+      parameters:
+        - $ref: '#/components/parameters/departmentId'
+        - $ref: '#/components/parameters/zoneId'
+        - $ref: '#/components/parameters/storeFormat'
+        - $ref: '#/components/parameters/storeId'
+        - $ref: '#/components/parameters/asOf'
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/OpenStatus'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+  /v1/kpis/filter-options:
+    get:
+      operationId: getFilterOptions
+      description: "Return stable codes and labels. All is represented by omitting the filter."
+      responses:
+        '200':
+          description: Successful query
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/FilterOptions'}
+        '400': {$ref: '#/components/responses/InvalidRequest'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/ServiceError'}
+components:
+  parameters:
+    startDate:
+      name: startDate
+      in: query
+      required: true
+      schema: {"type":"string","format":"date"}
+    endDate:
+      name: endDate
+      in: query
+      required: true
+      schema: {"type":"string","format":"date"}
+    departmentId:
+      name: departmentId
+      in: query
+      required: false
+      schema: {"type":"string","pattern":"^[0-9]{2}$"}
+    zoneId:
+      name: zoneId
+      in: query
+      required: false
+      schema: {"type":"string"}
+    storeFormat:
+      name: storeFormat
+      in: query
+      required: false
+      schema: {"type":"string"}
+    channelId:
+      name: channelId
+      in: query
+      required: false
+      schema: {"type":"string"}
+    sortBy:
+      name: sortBy
+      in: query
+      required: false
+      schema: {"type":"string","enum":["netSales","salesPerM2"],"default":"netSales"}
+    limit:
+      name: limit
+      in: query
+      required: false
+      schema: {"type":"integer","minimum":1}
+    month:
+      name: month
+      in: query
+      required: true
+      schema: {"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])$"}
+    groupBy:
+      name: groupBy
+      in: query
+      required: true
+      schema: {"type":"string","enum":["department","municipality","zone"]}
+    storeId:
+      name: storeId
+      in: query
+      required: false
+      schema: {"type":"string"}
+    dayType:
+      name: dayType
+      in: query
+      required: false
+      schema: {"type":"string"}
+    asOf:
+      name: asOf
+      in: query
+      required: false
+      schema: {"type":"string","format":"date-time"}
+  responses:
+    InvalidRequest:
+      description: Invalid query
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    RateLimited:
+      description: Too many requests
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    ServiceError:
+      description: Service failure
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    SalesSummary: {"type":"object","required":["currency","hasData","netSales","invoiceCount","averageTicket","unitsPerTicket"],"properties":{"currency":{"type":"string","enum":["COP"]},"hasData":{"type":"boolean"},"netSales":{"type":"number"},"invoiceCount":{"type":"integer"},"averageTicket":{"type":"number","nullable":true},"unitsPerTicket":{"type":"number","nullable":true}}}
+    StoreRanking: {"type":"array","items":{"type":"object","required":["storeId","storeName","departmentId","departmentName","netSales","salesAreaM2","salesPerM2"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"departmentId":{"type":"string","pattern":"^[0-9]{2}$"},"departmentName":{"type":"string"},"netSales":{"type":"number"},"salesAreaM2":{"type":"number","nullable":true},"salesPerM2":{"type":"number","nullable":true}}}}
+    SalesMix: {"type":"object","required":["byChannel","byPaymentMethod"],"properties":{"byChannel":{"type":"array","items":{"type":"object","required":["channelId","channelName","netSales"],"properties":{"channelId":{"type":"string"},"channelName":{"type":"string"},"netSales":{"type":"number"}}}},"byPaymentMethod":{"type":"array","items":{"type":"object","required":["paymentMethodId","paymentMethodName","paidAmount"],"properties":{"paymentMethodId":{"type":"string"},"paymentMethodName":{"type":"string"},"paidAmount":{"type":"number"}}}}}}
+    SalesTargets: {"type":"array","items":{"type":"object","required":["storeId","storeName","month","netSales","salesTarget","achievementPercent"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"month":{"type":"string"},"netSales":{"type":"number"},"salesTarget":{"type":"number","nullable":true},"achievementPercent":{"type":"number","nullable":true}}}}
+    SalesMap: {"type":"object","required":["groupBy","items"],"properties":{"groupBy":{"type":"string"},"items":{"type":"array","items":{"type":"object","required":["geographyId","geographyName","netSales"],"properties":{"geographyId":{"type":"string"},"geographyName":{"type":"string"},"netSales":{"type":"number"}}}}}}
+    Products: {"type":"object","required":["topCategories","topBrands","privateLabelSharePercent"],"properties":{"topCategories":{"type":"array","items":{"type":"object","required":["name","netSales"],"properties":{"name":{"type":"string"},"netSales":{"type":"number"}}}},"topBrands":{"type":"array","items":{"type":"object","required":["name","netSales"],"properties":{"name":{"type":"string"},"netSales":{"type":"number"}}}},"privateLabelSharePercent":{"type":"number","nullable":true}}}
+    SalesByTime: {"type":"array","items":{"type":"object","required":["dayOfWeek","hour","dayType","netSales"],"properties":{"dayOfWeek":{"type":"integer","minimum":1,"maximum":7},"hour":{"type":"integer","minimum":0,"maximum":23},"dayType":{"type":"string"},"netSales":{"type":"number"}}}}
+    OpenStatus: {"type":"object","required":["asOf","stores"],"properties":{"asOf":{"type":"string","format":"date-time"},"stores":{"type":"array","items":{"type":"object","required":["storeId","storeName","status","opensAt","closesAt","isOpen24Hours"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"status":{"type":"string","enum":["open","closed","unknown"]},"opensAt":{"type":"string","nullable":true},"closesAt":{"type":"string","nullable":true},"isOpen24Hours":{"type":"boolean"}}}}}}
+    FilterOptions: {"type":"object","required":["zones","departments","storeFormats","channels"],"properties":{"zones":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"departments":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"storeFormats":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"channels":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}}}}
+    Error: {"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}
