@@ -7,3 +7,7 @@ variable "proyecto" {
   type    = string
   default = "ceiba"
 }
+
+variable "alert_emails" {
+  type = list(string)
+}
