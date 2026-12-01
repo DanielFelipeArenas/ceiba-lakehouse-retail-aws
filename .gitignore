@@ -71,7 +71,12 @@ log/
 metastore_db/
 derby.log
 
+# Frontend dependencies and build output
+node_modules/
+.next/
+
 # Generated build and output directories
+*.zip
 out/
 output/
 outputs/
