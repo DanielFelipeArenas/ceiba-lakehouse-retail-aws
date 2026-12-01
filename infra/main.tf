@@ -26,3 +26,9 @@ resource "aws_s3_bucket_public_access_block" "ceibaproject" {
   ignore_public_acls      = true
   restrict_public_buckets = true
 }
+module "security" {
+  source     = "./modules/security"
+  proyecto   = var.proyecto
+  region     = var.region
+  bucket_arn = aws_s3_bucket.ceibaproject.arn
+}
