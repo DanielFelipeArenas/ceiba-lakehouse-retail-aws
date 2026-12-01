@@ -3,3 +3,26 @@ module "observability" {
   proyecto     = var.proyecto
   alert_emails = var.alert_emails
 }
+
+import {
+  to = aws_s3_bucket.ceibaproject
+  id = "ceibaproject"
+}
+
+import {
+  to = aws_s3_bucket_public_access_block.ceibaproject
+  id = "ceibaproject"
+}
+
+resource "aws_s3_bucket" "ceibaproject" {
+  bucket        = "ceibaproject"
+  force_destroy = true
+}
+
+resource "aws_s3_bucket_public_access_block" "ceibaproject" {
+  bucket                  = aws_s3_bucket.ceibaproject.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
