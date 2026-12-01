@@ -1,5 +1,5 @@
 locals {
-  capas = ["landing", "bronze", "silver", "gold"]
+  capas = ["landing", "bronze", "bronze_v2", "silver", "gold"]
 }
 
 resource "aws_glue_catalog_database" "capa" {

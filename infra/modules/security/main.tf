@@ -60,7 +60,8 @@ resource "aws_iam_role_policy" "glue" {
       Action = ["secretsmanager:GetSecretValue"]
       Resource = [
         aws_secretsmanager_secret.neon_origen.arn,
-        aws_secretsmanager_secret.neon_dw.arn
+        aws_secretsmanager_secret.neon_dw.arn,
+        aws_secretsmanager_secret.hmac_documento.arn
       ]
     }])
   })
@@ -139,4 +140,9 @@ resource "aws_iam_role_policy" "sfn" {
       }
     ]
   })
+}
+
+resource "aws_secretsmanager_secret" "hmac_documento" {
+  name                    = "${var.proyecto}/hmac-documento"
+  recovery_window_in_days = 0
 }
