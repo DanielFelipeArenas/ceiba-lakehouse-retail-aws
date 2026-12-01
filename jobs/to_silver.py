@@ -98,6 +98,7 @@ def resolve_hash_key(secret_id: str | None) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--bronze-database", help="Base Iceberg de Aura en glue_catalog")
     parser.add_argument("--input", default="data/bronze_sim")
     parser.add_argument("--output", default="data/silver_local")
     parser.add_argument("--cuarentena", default=None)
@@ -116,28 +117,31 @@ def main() -> None:
     )
     args, _unknown_args = parser.parse_known_args()
 
+    if args.bronze_database and (not args.divipola or args.output == "data/silver_local"):
+        parser.error("El catálogo requiere --divipola y --output explícitos")
     hash_key = resolve_hash_key(args.hash_secret_id)
     quarantine_root = args.cuarentena or f"{args.output}/_quarantine"
     spark = (
         SparkSession.builder.appName("ceiba-to-silver-v0")
         .config("spark.sql.session.timeZone", "UTC")
-        .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
+        .config("spark.sql.sources.partitionOverwriteMode", "static")
         .getOrCreate()
     )
     spark.conf.set("spark.sql.session.timeZone", "UTC")
-    spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
+    spark.conf.set("spark.sql.sources.partitionOverwriteMode", "static")
     spark.sparkContext.setLogLevel("ERROR")
-    all_rows = spark.read.parquet(args.input)
+    all_rows = None if args.bronze_database else spark.read.parquet(args.input)
     counts: list[tuple[str, int]] = []
     source_frames = []
 
     def source(table: str, required: bool = True):
-        aliases = sorted(SOURCE_ALIASES[table])
-        # _fuente is a Bronze partition column. Filtering it directly enables
-        # partition pruning; Aura must emit a table/file alias from this map.
-        df = all_rows.filter(
-            F.lower(F.col("_fuente").cast("string")).isin(*aliases)
-        )
+        if args.bronze_database:
+            df = spark.table(f"glue_catalog.`{args.bronze_database}`.`{table}`")
+            missing_controls = set(CONTROL_COLUMNS) - set(df.columns)
+            if missing_controls:
+                raise ValueError(f"{table}: faltan metadatos de Bronze {missing_controls}")
+        else:
+            df = all_rows.filter(F.lower(F.col("_fuente")).isin(*SOURCE_ALIASES[table]))
         if not df.take(1):
             if required:
                 raise ValueError(f"No se encontró _fuente compatible con {table} en {args.input}")
@@ -158,10 +162,7 @@ def main() -> None:
     def quarantine(df, table: str, label: str) -> int:
         rows = df.count()
         counts.append((f"{table}: filas en cuarentena ({label})", rows))
-        if rows:
-            clean_auxiliary(df).write.mode("overwrite").parquet(
-                f"{quarantine_root}/{table}/{label}"
-            )
+        clean_auxiliary(df).write.mode("overwrite").parquet(f"{quarantine_root}/{table}/{label}")
         if df.storageLevel != StorageLevel.NONE:
             df.unpersist()
         return rows
@@ -178,7 +179,7 @@ def main() -> None:
     factura, invalid = separar_filas_invalidas(
         factura,
         ["cod_tienda", "prefijo", "numero", "fecha_hora"],
-        ["numero", "num_caja", "subtotal", "descuento", "iva", "total", "fecha_hora"],
+        ["numero", "num_caja", "subtotal", "descuento", "iva", "total", "fecha_hora", "updated_at"],
     )
     quarantine(invalid, "factura", "invalid_cast_or_key")
     contar(factura, "factura: filas válidas antes de deduplicar", counts)
@@ -213,52 +214,6 @@ def main() -> None:
     contar(factura, "factura: candidatas Silver", counts)
 
     invoice_keys = ["cod_tienda", "prefijo", "numero"]
-    lot_key = ["_lote"] if "_lote" in factura.columns else []
-    invoice_match_keys = invoice_keys + lot_key
-    invoice_calendar = factura.select(
-        *invoice_match_keys, "anio", "mes"
-    ).dropDuplicates(invoice_match_keys)
-
-    # Detalle y pagos: errores, versiones ambiguas y referencias faltantes van a cuarentena.
-    outputs = {}
-    for table, transform, key_columns, cast_columns in (
-        (
-            "detalle_factura",
-            tipar_detalle,
-            invoice_keys + ["linea"],
-            ["numero", "linea", "cantidad", "precio_unitario", "descuento_linea", "iva_linea", "total_linea"],
-        ),
-        (
-            "pago_factura",
-            tipar_pago,
-            invoice_keys + ["secuencia"],
-            ["numero", "secuencia", "valor", "cuotas"],
-        ),
-    ):
-        table_input = source(table)
-        df = transform(table_input)
-        auditar_nulos_y_conversiones(df, table, key_columns + cast_columns, counts)
-        df, invalid = separar_filas_invalidas(df, key_columns, cast_columns)
-        quarantine(invalid, table, "invalid_cast_or_key")
-        contar(df, f"{table}: filas válidas antes de deduplicar", counts)
-        df, exactas = deduplicar_exactas(df)
-        counts.append((f"{table}: duplicados exactos eliminados dentro de fuente/lote", exactas))
-        df, versionadas, ambiguas, ambiguous_rows = deduplicar_versiones(df, key_columns)
-        counts.append((f"{table}: versiones descartadas fuera de cuarentena", versionadas))
-        counts.append((f"{table}: grupos ambiguos en cuarentena", ambiguas))
-        quarantine(ambiguous_rows, table, "ambiguous_versions")
-        before_join = df.count()
-        detail_match_keys = invoice_keys + (
-            ["_lote"] if "_lote" in df.columns and "_lote" in invoice_calendar.columns else []
-        )
-        joined = df.join(invoice_calendar, detail_match_keys, "left")
-        unmatched = joined.filter(F.col("anio").isNull())
-        quarantine(unmatched, table, "invoice_not_found")
-        joined = joined.filter(F.col("anio").isNotNull())
-        counts.append((f"{table}: filas sin factura en cuarentena", before_join - joined.count()))
-        contar(joined, f"{table}: salida candidata", counts)
-        outputs[table] = joined
-
     # Auditar cliente mientras existen los campos de origen, y retirar PII antes de cuarentena/escritura.
     cliente_input = source("cliente")
     cliente = normalizar_cliente(
@@ -275,7 +230,7 @@ def main() -> None:
         counts,
     )
     cliente, cliente_invalido = separar_filas_invalidas(
-        cliente, ["tipo_documento", "cliente_hash"], []
+        cliente, ["tipo_documento", "cliente_hash"], ["updated_at", "fecha_nacimiento", "fecha_registro"]
     )
     quarantine(
         retirar_pii_cliente(cliente_invalido),
@@ -314,6 +269,45 @@ def main() -> None:
         consumers = factura.filter(F.col("cliente_hash").isNull())
         factura = identified.unionByName(consumers, allowMissingColumns=True)
 
+    invoice_calendar = factura.select(*invoice_keys, "anio", "mes")
+
+    # Detalle y pagos: errores, versiones ambiguas y referencias faltantes van a cuarentena.
+    outputs = {}
+    for table, transform, key_columns, cast_columns in (
+        (
+            "detalle_factura",
+            tipar_detalle,
+            invoice_keys + ["linea"],
+            ["numero", "linea", "cantidad", "precio_unitario", "descuento_linea", "iva_linea", "total_linea"],
+        ),
+        (
+            "pago_factura",
+            tipar_pago,
+            invoice_keys + ["secuencia"],
+            ["numero", "secuencia", "valor", "cuotas"],
+        ),
+    ):
+        table_input = source(table)
+        df = transform(table_input)
+        auditar_nulos_y_conversiones(df, table, key_columns + cast_columns, counts)
+        df, invalid = separar_filas_invalidas(df, key_columns, cast_columns)
+        quarantine(invalid, table, "invalid_cast_or_key")
+        contar(df, f"{table}: filas válidas antes de deduplicar", counts)
+        df, exactas = deduplicar_exactas(df)
+        counts.append((f"{table}: duplicados exactos eliminados dentro de fuente/lote", exactas))
+        df, versionadas, ambiguas, ambiguous_rows = deduplicar_versiones(df, key_columns)
+        counts.append((f"{table}: versiones descartadas fuera de cuarentena", versionadas))
+        counts.append((f"{table}: grupos ambiguos en cuarentena", ambiguas))
+        quarantine(ambiguous_rows, table, "ambiguous_versions")
+        before_join = df.count()
+        joined = df.join(invoice_calendar, invoice_keys, "left")
+        unmatched = joined.filter(F.col("anio").isNull())
+        quarantine(unmatched, table, "invoice_not_found")
+        joined = joined.filter(F.col("anio").isNotNull())
+        counts.append((f"{table}: filas sin factura en cuarentena", before_join - joined.count()))
+        contar(joined, f"{table}: salida candidata", counts)
+        outputs[table] = joined
+
     contar(cliente, "cliente: salida Silver", counts)
     contar(factura, "factura: salida Silver", counts)
     for table, df in {"factura": factura, **outputs}.items():
@@ -323,7 +317,7 @@ def main() -> None:
     clean_auxiliary(cliente).write.mode("overwrite").parquet(f"{args.output}/cliente")
 
     # Silver de tiendas requiere el CSV DIVIPOLA preparado por la ingesta de catálogos.
-    tienda_input = source("tienda", required=False)
+    tienda_input = source("tienda", required=bool(args.bronze_database))
     if tienda_input is not None and args.divipola:
         zona_input = source("zona_comercial")
         caja_input = source("caja")
@@ -361,10 +355,29 @@ def main() -> None:
             "no se asumió el formato Bronze del catálogo de Aura."
         )
 
+    if args.bronze_database:
+        for table, keys in {
+            "canal_venta": ["cod_canal"], "medio_pago": ["cod_medio_pago"],
+            "marca": ["cod_marca"], "categoria": ["cod_categoria"],
+            "producto": ["sku"], "horario_tienda": ["cod_tienda", "dia_semana", "vigente_desde"],
+        }.items():
+            frame = spark.table(f"glue_catalog.`{args.bronze_database}`.`{table}`")
+            latest, _, _, conflicts = deduplicar_versiones(frame, keys)
+            quarantine(conflicts, table, "ambiguous_versions")
+            latest.drop(*CONTROL_COLUMNS, "_source_file", "_ingested_at", "_batch_id").write.mode(
+                "overwrite"
+            ).parquet(f"{args.output}/{table}")
+            latest.unpersist()
+        divipola.write.mode("overwrite").parquet(f"{args.output}/divipola")
+
     for df in (factura, cliente, *outputs.values(), *source_frames):
         if hasattr(df, "unpersist"):
             df.unpersist()
-    guardar_markdown(counts, args.evidencia, args.output)
+    if args.bronze_database:
+        for label, count in counts:
+            print(f"{label}: {count}")
+    else:
+        guardar_markdown(counts, args.evidencia, args.output)
     spark.stop()
 
 

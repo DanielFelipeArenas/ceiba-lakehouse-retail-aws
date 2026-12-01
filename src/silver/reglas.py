@@ -54,18 +54,10 @@ def _parse_timestamp(
     raw_column = f"_raw_{column}"
     if raw_column not in df.columns:
         df = df.withColumn(raw_column, raw)
-    parsed_with_offset = F.coalesce(
-        F.to_timestamp(raw, "yyyy-MM-dd HH:mm:ssX"),
-        F.to_timestamp(raw, "yyyy-MM-dd'T'HH:mm:ssX"),
-        F.to_timestamp(raw, "yyyy-MM-dd HH:mm:ss.SSSX"),
-        F.to_timestamp(raw, "yyyy-MM-dd'T'HH:mm:ss.SSSX"),
-    )
-    parsed_without_offset = F.coalesce(
-        F.to_timestamp(raw, "yyyy-MM-dd HH:mm:ss"),
-        F.to_timestamp(raw, "yyyy-MM-dd'T'HH:mm:ss"),
-        F.to_timestamp(raw, "yyyy-MM-dd HH:mm:ss.SSS"),
-        F.to_timestamp(raw, "yyyy-MM-dd'T'HH:mm:ss.SSS"),
-    )
+    # Spark acepta offsets ±HH, ±HH:MM y las seis cifras que conserva Aura.
+    # La sesión está en UTC; solo las cadenas sin offset requieren zona de origen.
+    parsed_with_offset = F.try_to_timestamp(F.trim(raw))
+    parsed_without_offset = parsed_with_offset
     has_offset = raw.rlike(r"(?i)(Z|[+-]\d{2}(?::?\d{2})?)$")
     if naive_timezone:
         parsed = F.when(has_offset, parsed_with_offset).otherwise(
