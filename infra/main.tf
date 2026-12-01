@@ -32,3 +32,11 @@ module "security" {
   region     = var.region
   bucket_arn = aws_s3_bucket.ceibaproject.arn
 }
+
+module "catalog" {
+  source        = "./modules/catalog"
+  proyecto      = var.proyecto
+  bucket_name   = aws_s3_bucket.ceibaproject.bucket
+  glue_role_arn = module.security.glue_role_arn
+}
+
