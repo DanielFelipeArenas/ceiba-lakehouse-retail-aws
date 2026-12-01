@@ -1,6 +1,6 @@
 -- Esquema serving v0 basado en la diapositiva 11.
 -- No incluye fact_ventas ni fact_pagos (se quedan en Gold/S3).
--- No agrega FKs en este v0; revisar dw_ddl_v0.md antes de aplicar.
+-- Claves sustitutas estables de Gold y referencias a las dimensiones.
 -- IF NOT EXISTS no actualiza objetos ya creados: para este v0, si el DDL cambia,
 -- aplicar en una rama/proyecto de prueba limpio o migrar explícitamente.
 CREATE SCHEMA IF NOT EXISTS dw;
@@ -27,21 +27,21 @@ CREATE TABLE IF NOT EXISTS dw.dim_hora (
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_canal (
-    canal_sk SMALLINT PRIMARY KEY,
+    canal_sk BIGINT PRIMARY KEY,
     cod_canal VARCHAR NOT NULL UNIQUE,
     nombre VARCHAR NOT NULL,
     es_digital BOOLEAN NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_medio_pago (
-    medio_pago_sk SMALLINT PRIMARY KEY,
+    medio_pago_sk BIGINT PRIMARY KEY,
     cod_medio_pago VARCHAR NOT NULL UNIQUE,
     nombre VARCHAR NOT NULL,
     tipo VARCHAR(12) NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_tienda (
-    tienda_sk INTEGER PRIMARY KEY,
+    tienda_sk BIGINT PRIMARY KEY,
     cod_tienda VARCHAR(10) NOT NULL UNIQUE,
     nombre VARCHAR NOT NULL,
     formato VARCHAR NOT NULL,
@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS dw.dim_tienda (
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_tienda_horario (
-    tienda_sk INTEGER NOT NULL,
+    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
     dia_semana SMALLINT NOT NULL,
     hora_apertura TIME,
     hora_cierre TIME,
@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS dw.dim_tienda_horario (
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_producto (
-    producto_sk INTEGER PRIMARY KEY,
+    producto_sk BIGINT PRIMARY KEY,
     sku VARCHAR(12) NOT NULL UNIQUE,
     ean13 VARCHAR,
     descripcion VARCHAR NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE IF NOT EXISTS dw.dim_producto (
 );
 
 CREATE TABLE IF NOT EXISTS dw.dim_cliente (
-    cliente_sk INTEGER PRIMARY KEY,
+    cliente_sk BIGINT PRIMARY KEY,
     cliente_hash CHAR(64) NOT NULL UNIQUE,
     tipo_documento VARCHAR NOT NULL,
     tipo_persona VARCHAR NOT NULL,
@@ -107,16 +107,17 @@ INSERT INTO dw.dim_cliente (
 ON CONFLICT (cliente_sk) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS dw.fact_metas (
-    fecha_sk INTEGER NOT NULL,
-    tienda_sk INTEGER NOT NULL,
+    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
+    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
+    CHECK (fecha_sk % 100 = 1),
     meta_venta NUMERIC(16,2) NOT NULL,
     PRIMARY KEY (fecha_sk, tienda_sk)
 );
 
 CREATE TABLE IF NOT EXISTS dw.agg_ventas_dia (
-    fecha_sk INTEGER NOT NULL,
-    tienda_sk INTEGER NOT NULL,
-    canal_sk SMALLINT NOT NULL,
+    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
+    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
+    canal_sk BIGINT NOT NULL REFERENCES dw.dim_canal(canal_sk),
     categoria VARCHAR(60) NOT NULL,
     unidades NUMERIC(10,3) NOT NULL,
     valor_bruto NUMERIC(14,2) NOT NULL,
@@ -127,9 +128,9 @@ CREATE TABLE IF NOT EXISTS dw.agg_ventas_dia (
 );
 
 CREATE TABLE IF NOT EXISTS dw.agg_ventas_hora (
-    fecha_sk INTEGER NOT NULL,
-    hora_sk SMALLINT NOT NULL,
-    tienda_sk INTEGER NOT NULL,
+    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
+    hora_sk SMALLINT NOT NULL REFERENCES dw.dim_hora(hora_sk),
+    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
     valor_neto NUMERIC(14,2) NOT NULL,
     unidades NUMERIC(10,3) NOT NULL,
     numero_facturas BIGINT NOT NULL,
@@ -137,9 +138,9 @@ CREATE TABLE IF NOT EXISTS dw.agg_ventas_hora (
 );
 
 CREATE TABLE IF NOT EXISTS dw.agg_pagos_dia (
-    fecha_sk INTEGER NOT NULL,
-    tienda_sk INTEGER NOT NULL,
-    medio_pago_sk SMALLINT NOT NULL,
+    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
+    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
+    medio_pago_sk BIGINT NOT NULL REFERENCES dw.dim_medio_pago(medio_pago_sk),
     valor NUMERIC(14,2) NOT NULL,
     numero_pagos BIGINT NOT NULL,
     PRIMARY KEY (fecha_sk, tienda_sk, medio_pago_sk)
