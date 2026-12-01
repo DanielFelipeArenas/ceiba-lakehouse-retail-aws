@@ -1,0 +1,3 @@
+variable "proyecto" {
+  type = string
+}
