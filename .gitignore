@@ -1,0 +1,29 @@
+
+# Seguridad
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+
+# Frontend
+node_modules/
+.next/
+
+# Datos y respaldos
+*.pgdump
+*.zip
