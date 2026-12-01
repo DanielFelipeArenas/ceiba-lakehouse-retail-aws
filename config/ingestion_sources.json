@@ -1,0 +1,384 @@
+{
+  "version": 2,
+  "tables": {
+    "caja": {
+      "columns": [
+        "cod_tienda",
+        "num_caja",
+        "tipo",
+        "serial_equipo",
+        "activa"
+      ],
+      "hash_types": {
+        "num_caja": "number",
+        "activa": "boolean"
+      }
+    },
+    "canal_venta": {
+      "columns": [
+        "cod_canal",
+        "nombre",
+        "es_digital"
+      ],
+      "hash_types": {
+        "es_digital": "boolean"
+      }
+    },
+    "categoria": {
+      "columns": [
+        "cod_categoria",
+        "nombre",
+        "cod_categoria_padre",
+        "nivel"
+      ],
+      "hash_types": {
+        "nivel": "number"
+      }
+    },
+    "cliente": {
+      "columns": [
+        "tipo_documento",
+        "numero_documento",
+        "nombres",
+        "apellidos",
+        "razon_social",
+        "email",
+        "celular",
+        "fecha_nacimiento",
+        "genero",
+        "cod_municipio_dane",
+        "autoriza_datos",
+        "fecha_registro",
+        "updated_at"
+      ],
+      "hash_types": {
+        "fecha_nacimiento": "date",
+        "autoriza_datos": "boolean",
+        "fecha_registro": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    "detalle_factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "linea",
+        "sku",
+        "cantidad",
+        "precio_unitario",
+        "descuento_linea",
+        "iva_linea",
+        "total_linea"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "linea": "number",
+        "cantidad": "number",
+        "precio_unitario": "number",
+        "descuento_linea": "number",
+        "iva_linea": "number",
+        "total_linea": "number"
+      }
+    },
+    "factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "cufe",
+        "fecha_hora",
+        "num_caja",
+        "cod_canal",
+        "cliente_tipo_doc",
+        "cliente_num_doc",
+        "subtotal",
+        "descuento",
+        "iva",
+        "total",
+        "estado",
+        "updated_at"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "fecha_hora": "timestamp",
+        "num_caja": "number",
+        "subtotal": "number",
+        "descuento": "number",
+        "iva": "number",
+        "total": "number",
+        "updated_at": "timestamp"
+      }
+    },
+    "horario_tienda": {
+      "columns": [
+        "cod_tienda",
+        "dia_semana",
+        "vigente_desde",
+        "hora_apertura",
+        "hora_cierre",
+        "es_24h",
+        "vigente_hasta"
+      ],
+      "hash_types": {
+        "dia_semana": "number",
+        "vigente_desde": "date",
+        "hora_apertura": "time",
+        "hora_cierre": "time",
+        "es_24h": "boolean",
+        "vigente_hasta": "date"
+      }
+    },
+    "marca": {
+      "columns": [
+        "cod_marca",
+        "nombre",
+        "es_marca_propia",
+        "pais_origen"
+      ],
+      "hash_types": {
+        "es_marca_propia": "boolean"
+      }
+    },
+    "medio_pago": {
+      "columns": [
+        "cod_medio_pago",
+        "nombre",
+        "tipo"
+      ]
+    },
+    "pago_factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "secuencia",
+        "cod_medio_pago",
+        "valor",
+        "franquicia",
+        "cuotas",
+        "num_autorizacion"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "secuencia": "number",
+        "valor": "number",
+        "cuotas": "number"
+      }
+    },
+    "precio_producto": {
+      "columns": [
+        "sku",
+        "cod_zona",
+        "vigente_desde",
+        "precio_venta",
+        "vigente_hasta"
+      ],
+      "hash_types": {
+        "vigente_desde": "date",
+        "precio_venta": "number",
+        "vigente_hasta": "date"
+      }
+    },
+    "producto": {
+      "columns": [
+        "sku",
+        "ean13",
+        "descripcion",
+        "cod_categoria",
+        "cod_marca",
+        "unidad_medida",
+        "contenido",
+        "es_granel",
+        "tarifa_iva",
+        "activo",
+        "fecha_creacion"
+      ],
+      "hash_types": {
+        "contenido": "number",
+        "es_granel": "boolean",
+        "tarifa_iva": "number",
+        "activo": "boolean",
+        "fecha_creacion": "date"
+      }
+    },
+    "tienda": {
+      "columns": [
+        "cod_tienda",
+        "nombre",
+        "formato",
+        "cod_zona",
+        "cod_municipio_dane",
+        "direccion",
+        "barrio",
+        "latitud",
+        "longitud",
+        "area_venta_m2",
+        "estado",
+        "fecha_apertura",
+        "fecha_cierre",
+        "telefono",
+        "updated_at"
+      ],
+      "hash_types": {
+        "latitud": "number",
+        "longitud": "number",
+        "area_venta_m2": "number",
+        "fecha_apertura": "date",
+        "fecha_cierre": "date",
+        "updated_at": "timestamp"
+      }
+    },
+    "zona_comercial": {
+      "columns": [
+        "cod_zona",
+        "nombre",
+        "gerente_zona",
+        "activa"
+      ],
+      "hash_types": {
+        "activa": "boolean"
+      }
+    }
+  },
+  "batches": {
+    "base_inicial": {
+      "format": "parquet",
+      "source": "neon",
+      "extract_test_tables": [
+        "tienda"
+      ],
+      "test_tables": [
+        "tienda",
+        "cliente"
+      ],
+      "tables": {
+        "caja": {
+          "path": "caja/",
+          "expected_count": 1309
+        },
+        "canal_venta": {
+          "path": "canal_venta/",
+          "expected_count": 4
+        },
+        "categoria": {
+          "path": "categoria/",
+          "expected_count": 58
+        },
+        "cliente": {
+          "path": "cliente/",
+          "expected_count": 120011
+        },
+        "detalle_factura": {
+          "path": "detalle_factura/",
+          "expected_count": 2360406
+        },
+        "factura": {
+          "path": "factura/",
+          "expected_count": 648246
+        },
+        "horario_tienda": {
+          "path": "horario_tienda/",
+          "expected_count": 1246
+        },
+        "marca": {
+          "path": "marca/",
+          "expected_count": 400
+        },
+        "medio_pago": {
+          "path": "medio_pago/",
+          "expected_count": 7
+        },
+        "pago_factura": {
+          "path": "pago_factura/",
+          "expected_count": 673044
+        },
+        "precio_producto": {
+          "path": "precio_producto/",
+          "expected_count": 64008
+        },
+        "producto": {
+          "path": "producto/",
+          "expected_count": 3465
+        },
+        "tienda": {
+          "path": "tienda/",
+          "expected_count": 150
+        },
+        "zona_comercial": {
+          "path": "zona_comercial/",
+          "expected_count": 8
+        }
+      },
+      "source_timezone": "UTC"
+    },
+    "lote_01": {
+      "format": "csv",
+      "source": "lotes",
+      "test_tables": [
+        "cliente"
+      ],
+      "tables": {
+        "cliente": {
+          "path": "clientes.csv",
+          "expected_count": 2628
+        },
+        "detalle_factura": {
+          "path": "detalle_factura.csv",
+          "expected_count": 151280
+        },
+        "factura": {
+          "path": "facturas.csv",
+          "expected_count": 40419
+        },
+        "pago_factura": {
+          "path": "pagos_factura.csv",
+          "expected_count": 41952
+        }
+      },
+      "source_timezone": "America/Bogota"
+    },
+    "lote_02": {
+      "format": "jsonl",
+      "source": "lotes",
+      "test_tables": [
+        "cliente"
+      ],
+      "tables": {
+        "cliente": {
+          "path": "clientes.jsonl",
+          "expected_count": 2622
+        },
+        "factura": {
+          "path": "ventas.jsonl",
+          "drop_fields": [
+            "detalle",
+            "pagos"
+          ],
+          "expected_count": 40210
+        },
+        "detalle_factura": {
+          "path": "ventas.jsonl",
+          "array": "detalle",
+          "parent_keys": [
+            "cod_tienda",
+            "prefijo",
+            "numero"
+          ],
+          "expected_count": 150755
+        },
+        "pago_factura": {
+          "path": "ventas.jsonl",
+          "array": "pagos",
+          "parent_keys": [
+            "cod_tienda",
+            "prefijo",
+            "numero"
+          ],
+          "expected_count": 41725
+        }
+      },
+      "source_timezone": "America/Bogota"
+    }
+  }
+}
