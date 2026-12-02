@@ -1,44 +1,14 @@
+import { getDashboardDemo } from "./dashboardDemo";
 import styles from "./page.module.css";
 
-const paymentMethods = [
-  { id: "BDI", name: "Billetera digital" },
-  { id: "BON", name: "Bono de regalo" },
-  { id: "EFE", name: "Efectivo" },
-  { id: "PTS", name: "Puntos de fidelización" },
-  { id: "TCR", name: "Tarjeta crédito" },
-  { id: "TDB", name: "Tarjeta débito" },
-  { id: "TRF", name: "Transferencia bancaria" },
-];
-
-// Provisional amounts in COP, grouped by store ID and payment method.
-const demoPaymentsByStore = {
-  1: {
-    BDI: 1000000,
-    BON: 200000,
-    EFE: 3000000,
-    PTS: 100000,
-    TCR: 1000000,
-    TDB: 2000000,
-    TRF: 700000,
-  },
-  2: {
-    BDI: 600000,
-    BON: 150000,
-    EFE: 2000000,
-    PTS: 50000,
-    TCR: 800000,
-    TDB: 1000000,
-    TRF: 400000,
-  },
-  3: {
-    BDI: 1000000,
-    BON: 200000,
-    EFE: 4000000,
-    PTS: 100000,
-    TCR: 1500000,
-    TDB: 2500000,
-    TRF: 700000,
-  },
+const paymentMethodNames = {
+  BDI: "Billetera digital",
+  BON: "Bono de regalo",
+  EFE: "Efectivo",
+  PTS: "Puntos de fidelización",
+  TCR: "Tarjeta crédito",
+  TDB: "Tarjeta débito",
+  TRF: "Transferencia bancaria",
 };
 
 const currencyFormatter = new Intl.NumberFormat("es-CO", {
@@ -52,56 +22,74 @@ const percentFormatter = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 1,
 });
 
-export default function PaymentsByMethod({ stores }) {
-  const payments = paymentMethods.map((method) => {
-    const paidAmount = stores.reduce((total, store) => {
-      const storeAmount = demoPaymentsByStore[store.id]?.[method.id] ?? 0;
-      return total + storeAmount;
-    }, 0);
+const junePayments = getDashboardDemo().payments;
 
-    return { ...method, paidAmount };
-  });
+export default function PaymentsByMethod({ stores = [], rows }) {
+  // The current page supplies stores. Filtered rows take priority when provided.
+  const storeIds = new Set(stores.map((store) => store.id));
+  const selectedRows =
+    rows ?? junePayments.filter((row) => storeIds.has(row.storeId));
 
-  const totalPaid = payments.reduce(
-    (total, method) => total + method.paidAmount,
-    0
-  );
+  const totalsByMethod = new Map();
+  let totalPaid = 0;
 
-  const rankedPayments = payments.sort(
-    (first, second) => second.paidAmount - first.paidAmount
+  for (const { methodId, netSales } of selectedRows) {
+    const previousAmount = totalsByMethod.get(methodId) ?? 0;
+    totalsByMethod.set(methodId, previousAmount + netSales);
+    totalPaid += netSales;
+  }
+
+  const rankedPayments = Array.from(
+    totalsByMethod,
+    ([methodId, amount]) => ({
+      id: methodId,
+      name: paymentMethodNames[methodId] ?? methodId,
+      amount,
+    })
+  ).sort(
+    (first, second) =>
+      second.amount - first.amount ||
+      first.name.localeCompare(second.name, "es-CO")
   );
 
   return (
     <section className={styles.panel} aria-labelledby="payment-heading">
       <h2 id="payment-heading">Medios de pago</h2>
 
-      <div className={styles.tableScroll}>
-        <table
-          className={styles.paymentTable}
-          aria-labelledby="payment-heading"
-        >
-          <thead>
-            <tr>
-              <th scope="col">Medio</th>
-              <th scope="col">Monto</th>
-              <th scope="col">% del total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rankedPayments.map((method) => (
-              <tr key={method.id}>
-                <td>{method.name}</td>
-                <td>{currencyFormatter.format(method.paidAmount)}</td>
-                <td>
-                  {totalPaid > 0
-                    ? percentFormatter.format(method.paidAmount / totalPaid)
-                    : "—"}
-                </td>
+      {rankedPayments.length === 0 ? (
+        <p className={styles.panelNote}>
+          No hay pagos registrados para esta selección.
+        </p>
+      ) : (
+        <div className={styles.tableScroll}>
+          <table
+            className={styles.paymentTable}
+            aria-labelledby="payment-heading"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Medio</th>
+                <th scope="col">Monto</th>
+                <th scope="col">% del total</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+
+            <tbody>
+              {rankedPayments.map(({ id, name, amount }) => (
+                <tr key={id}>
+                  <td>{name}</td>
+                  <td>{currencyFormatter.format(amount)}</td>
+                  <td>
+                    {totalPaid > 0
+                      ? percentFormatter.format(amount / totalPaid)
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
   );
 }

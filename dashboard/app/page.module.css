@@ -1,32 +1,23 @@
 .page {
-  --navy: #0f2942;
-  --text: #19334d;
+  --navy: #142e48;
+  --text: #20364a;
   --muted: #50647a;
-  --blue: #195bc6;
-  --blue-dark: #134998;
-  --blue-soft: #eaf2ff;
-  --border: #d6e0ea;
-  --rail: #dce5f0;
-  --surface: #ffffff;
-  --gap: clamp(0.7rem, 1vw, 0.95rem);
-  --panel-padding: clamp(0.9rem, 1.2vw, 1.15rem);
-  --radius-card: 1.35rem;
-  --panel-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  --font-title: var(--font-display, "Plus Jakarta Sans"), -apple-system,
-    BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --blue: #215eaa;
+  --blue-dark: #164b83;
+  --blue-soft: #eaf2fa;
+  --border: #d5dfe9;
+  --rail: #dbe5ef;
+  --surface: #fff;
+  --font-title: var(--font-display, "Segoe UI"), sans-serif;
+  --gap: clamp(0.75rem, 1.1vw, 1rem);
 
-  width: 100%;
   min-height: 100vh;
-  background:
-    radial-gradient(50rem 26rem at 0% 0%, #e3edff 0%, transparent 62%),
-    radial-gradient(44rem 24rem at 100% 8%, #e6f5ef 0%, transparent 60%),
-    #f5f7fb;
+  background: #f4f7fa;
   color: var(--text);
   color-scheme: light;
   font-variant-numeric: tabular-nums;
 }
 
-.page,
 .page *,
 .page *::before,
 .page *::after {
@@ -35,368 +26,216 @@
 
 .dashboard {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--gap);
-  width: 100%;
-  max-width: 84rem;
+  width: min(100%, 96rem);
+  min-height: 100vh;
   margin-inline: auto;
-  padding: clamp(0.85rem, 1.6vw, 1.4rem) clamp(0.85rem, 2vw, 1.75rem);
+  padding: 1rem clamp(0.85rem, 2.4vw, 2.5rem) 1.5rem;
 }
 
-/* Brand and department filter */
+.dashboard > *,
+.overviewGrid > *,
+.analysisGrid > *,
+.detailGrid > *,
+.deferredPanel {
+  min-width: 0;
+}
 
 .header {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem 2rem;
-  padding-block: 0.15rem 0.7rem;
+  gap: 0.55rem 1rem;
+  padding-block: 0.25rem 0.75rem;
   border-bottom: 1px solid var(--border);
 }
 
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.4rem;
   color: #214a36;
 }
 
 .brandTree {
-  display: block;
-  width: clamp(2.65rem, 4vw, 3.25rem);
+  width: 2.7rem;
   height: auto;
   color: #80944e;
 }
 
 .brandName {
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(2rem, 3vw, 2.55rem);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.04em;
+  font: 600 2rem/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -0.055em;
 }
 
 .header h1 {
-  margin: 0.3rem 0 0;
+  margin: 0;
+  padding-inline-start: 1rem;
+  border-inline-start: 1px solid #c7d3df;
   color: var(--navy);
-  font-family: var(--font-title);
-  font-size: clamp(1.65rem, 3vw, 2.2rem);
-  font-weight: 800;
-  line-height: 1.15;
+  font: 700 clamp(1.2rem, 2.3vw, 1.75rem)/1.15 var(--font-title);
   letter-spacing: -0.035em;
 }
 
-.departmentFilter {
-  min-width: 0;
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  border: 0;
+.filterBar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.65rem 0.85rem;
 }
 
-.departmentFilter legend {
-  margin-bottom: 0.4rem;
-  padding: 0;
+.filterField {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.filterField > span {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
 }
 
-.filterOptions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem;
-  padding: 0.25rem;
-  border: 1px solid rgb(255 255 255 / 85%);
-  border-radius: 999px;
-  background: rgb(234 240 247 / 85%);
-  box-shadow:
-    0 0 0 1px rgb(15 41 66 / 6%),
-    0 6px 16px -10px rgb(15 41 66 / 30%);
-  backdrop-filter: blur(8px);
+.filterField select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.45rem;
+  padding: 0.35rem 0.55rem;
+  border: 1px solid #acbdcd;
+  border-radius: 0.45rem;
+  background: white;
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.92rem;
 }
 
-.filterOption {
-  position: relative;
-  flex: 1;
-  cursor: pointer;
+.filterField select:disabled {
+  background: #eef2f6;
+  color: #526476;
+  opacity: 1;
 }
 
-.filterOption input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.filterOption span {
-  display: grid;
-  min-height: 2.5rem;
-  padding: 0.4rem 1rem;
-  place-items: center;
-  border-radius: 999px;
-  color: #344d68;
-  font-size: 0.9rem;
-  font-weight: 600;
-  transition:
-    background-color 0.25s ease,
-    color 0.25s ease;
-}
-
-.filterOption:hover span {
-  background: #dae6f5;
-}
-
-.filterOption input:checked + span {
-  background: linear-gradient(135deg, #1f66d6, var(--blue-dark));
-  color: white;
-  box-shadow: 0 3px 8px rgb(19 73 152 / 30%);
-}
-
-.filterOption input:focus-visible + span,
-.departmentLink:focus-visible {
+.page :focus-visible {
   outline: 3px solid var(--blue);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
-
-/* Sales summary */
 
 .kpiGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) repeat(3, minmax(0, 1fr));
-  gap: var(--gap);
-}
-
-.kpiCard,
-.panel {
-  min-width: 0;
-  border: 1.5px solid rgb(255 255 255 / 92%);
-  border-radius: var(--radius-card);
-  background: linear-gradient(180deg, #ffffff 0%, #f6f9fd 100%);
+  grid-template-columns: 1.25fr repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
 }
 
 .kpiCard {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.8rem 1rem;
-  box-shadow:
-    0 0 0 1px rgb(15 41 66 / 6%),
-    0 10px 24px -16px rgb(15 41 66 / 32%);
-}
-
-/* Soft tints, one per indicator, like the mosaic cards */
-
-.kpiCard:nth-child(2) {
-  background: linear-gradient(135deg, #ffffff 0%, #e9f2ff 100%);
-}
-
-.kpiCard:nth-child(3) {
-  background: linear-gradient(135deg, #ffffff 0%, #e6f6ef 100%);
-}
-
-.kpiCard:nth-child(4) {
-  background: linear-gradient(135deg, #ffffff 0%, #eeeafa 100%);
-}
-
-.primaryKpi,
-.kpiCard.primaryKpi:nth-child(n) {
-  border-color: #254f79;
-  background:
-    radial-gradient(120% 140% at 100% 0%, rgb(60 140 230 / 38%) 0%, transparent 60%),
-    linear-gradient(120deg, #204c77, #102d4a);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 15%),
-    0 14px 28px -14px rgb(15 41 66 / 55%);
-}
-
-.kpiIcon {
-  display: grid;
-  flex: 0 0 2.45rem;
-  width: 2.45rem;
-  height: 2.45rem;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 80%);
-  border-radius: 999px;
-  background: var(--blue-soft);
-  color: var(--blue);
-  box-shadow: 0 3px 8px -4px rgb(15 41 66 / 30%);
-}
-
-.primaryKpi .kpiIcon {
-  border-color: rgb(255 255 255 / 22%);
-  background: rgb(255 255 255 / 10%);
-  color: #e5f1ff;
-}
-
-.kpiMetric {
   min-width: 0;
   margin: 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  box-shadow: 0 2px 5px rgb(20 46 72 / 5%);
 }
 
-.kpiMetric dt {
+.kpiCard dt {
   color: var(--muted);
-  font-size: 0.9rem;
-  line-height: 1.35;
+  font-size: 0.87rem;
+  font-weight: 550;
 }
 
-.kpiMetric dd {
+.kpiCard dd {
+  min-height: 1.4em;
   margin: 0.15rem 0 0;
   color: var(--navy);
-  font-size: clamp(1.35rem, 2.1vw, 1.85rem);
-  font-weight: 700;
-  line-height: 1.15;
+  font-family: var(--font-title);
+  font-size: clamp(1.25rem, 2vw, 1.85rem);
+  font-weight: 750;
+  line-height: 1.2;
   letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.primaryKpi {
+  border-color: #193e61;
+  background: linear-gradient(115deg, #214e76, #142e48);
 }
 
 .primaryKpi dt {
-  color: #d9e9fb;
+  color: #e2ecf5;
 }
 
 .primaryKpi dd {
   color: white;
 }
 
-/* Cards shared by every section */
+.overviewGrid,
+.analysisGrid,
+.detailGrid,
+.salesMixGrid {
+  display: grid;
+  align-items: start;
+  gap: var(--gap);
+}
+
+.overviewGrid {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+}
+
+.analysisGrid {
+  grid-template-columns:
+    minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1.1fr);
+}
+
+.detailGrid,
+.salesMixGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 
 .panel {
   min-width: 0;
-  padding: var(--panel-padding);
-  box-shadow:
-    0 0 0 1px rgb(15 41 66 / 6%),
-    0 12px 28px -20px rgb(15 41 66 / 30%);
+  padding: 0.85rem 0.95rem;
+  border: 1px solid #d5e1ee;
+  border-top: 2px solid #bacddd;
+  border-radius: 14px;
+  background: linear-gradient(
+    145deg,
+    var(--surface) 0%,
+    #fcfdfe 65%,
+    #f0f5fa 100%
+  );
+  box-shadow: 0 3px 12px rgb(20 46 72 / 5%);
+}
+.panel h2,
+.panel h3 {
+  margin: 0;
+  color: var(--navy);
+  font-family: var(--font-title);
+  font-weight: 700;
+  line-height: 1.25;
 }
 
 .panel h2 {
-  margin: 0 0 0.65rem;
-  color: var(--navy);
-  font-family: var(--font-title);
-  font-size: clamp(1.05rem, 1.35vw, 1.2rem);
-  font-weight: 800;
-  line-height: 1.25;
-  letter-spacing: -0.03em;
+  margin-bottom: 0.65rem;
+  font-size: 1.12rem;
 }
 
 .panel h3 {
-  margin: 0.2rem 0 0.45rem;
-  color: var(--navy);
-  font-family: var(--font-title);
-  font-size: 0.98rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  margin: 0.55rem 0 0.35rem;
+  font-size: 0.97rem;
 }
 
-/* Map on the left; ranking and targets on the right */
-
-.geographyGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.7fr);
-  align-items: stretch;
-  gap: var(--gap);
-  min-width: 0;
-}
-
-.geographyGrid > .panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.geographyGrid > .panel:first-child {
-  background:
-    radial-gradient(110% 60% at 20% 0%, #e4eeff 0%, transparent 70%),
-    linear-gradient(180deg, #f7faff 0%, #eef4fc 100%);
-}
-
-.storeColumn {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: start;
-  gap: var(--gap);
-  min-width: 0;
-}
-
-/* Department map */
-
-.salesMap {
-  display: block;
-  flex: none;
-  width: 100%;
-  height: clamp(10rem, 13vw, 12rem);
-  min-height: 0;
-  margin: 0 auto;
-}
-
-.mapLegend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 0.65rem;
-  margin: 0.45rem 0;
+.panelNote,
+.notice {
+  margin: 0 0 0.65rem;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   line-height: 1.45;
 }
 
-.mapLegend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
+.panel h2 + .panelNote {
+  margin-top: -0.35rem;
 }
-
-.mapLegend i {
-  flex: 0 0 0.75rem;
-  width: 0.75rem;
-  height: 0.75rem;
-  border: 1px solid rgb(15 41 66 / 12%);
-  border-radius: 999px;
-}
-
-.mapValues,
-.targetList,
-.channelList {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mapValues {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 1.1rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--border);
-}
-
-.mapValues li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 0.45rem;
-  padding-block: 0.15rem;
-  font-size: 0.9rem;
-}
-
-.mapSource,
-.footer {
-  color: var(--muted);
-  font-size: 0.85rem;
-  line-height: 1.45;
-}
-
-.mapSource {
-  margin: 0.4rem 0 0;
-  line-height: 1.35;
-}
-
-/* Tables */
 
 .tableScroll {
-  min-width: 0;
   max-width: 100%;
   overflow-x: auto;
 }
@@ -404,48 +243,33 @@
 .rankingTable,
 .paymentTable {
   width: 100%;
+  border-spacing: 0;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .rankingTable th,
 .rankingTable td,
 .paymentTable th,
 .paymentTable td {
-  padding: 0.46rem 0.55rem;
+  padding: 0.48rem 0.45rem;
   border-bottom: 1px solid var(--border);
-  line-height: 1.35;
   text-align: left;
   vertical-align: middle;
 }
 
 .rankingTable thead th,
 .paymentTable thead th {
-  background: #edf2f8;
-  color: #36516c;
+  background: #eaf0f6;
+  color: #344f68;
   font-size: 0.85rem;
   font-weight: 650;
 }
 
-.rankingTable thead th:first-child,
-.paymentTable thead th:first-child {
-  border-top-left-radius: 0.6rem;
-}
-
-.rankingTable thead th:last-child,
-.paymentTable thead th:last-child {
-  border-top-right-radius: 0.6rem;
-}
-
-.rankingTable tbody th {
-  color: var(--navy);
-  font-weight: 600;
-}
-
-.rankingTable th:last-child,
-.rankingTable td:last-child,
-.paymentTable th:nth-child(n + 2),
-.paymentTable td:nth-child(n + 2) {
+.rankingTable td:nth-child(n + 3),
+.rankingTable thead th:nth-child(n + 3),
+.paymentTable td:nth-child(n + 2),
+.paymentTable thead th:nth-child(n + 2) {
   text-align: right;
   white-space: nowrap;
 }
@@ -455,61 +279,34 @@
   border-bottom: 0;
 }
 
+.storeName {
+  display: block;
+  color: var(--navy);
+}
+
 .departmentLink {
-  min-height: 1.5rem;
-  padding: 0.1rem 0;
+  display: block;
+  margin: 0.12rem 0 0;
+  padding: 0;
   border: 0;
   background: transparent;
   color: var(--blue-dark);
   font: inherit;
-  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 400;
   text-decoration: underline;
-  text-decoration-color: #9fb9dc;
-  text-underline-offset: 0.2em;
+  text-underline-offset: 0.16em;
   cursor: pointer;
 }
 
-.departmentLink:hover {
-  text-decoration-color: currentColor;
-}
-
-/* Monthly targets use the width under the ranking */
-
-.panelNote {
-  margin: -0.2rem 0 0.6rem;
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.targetList {
+.goalCell {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
-  gap: 0.7rem 1rem;
+  justify-items: end;
+  gap: 0.25rem;
 }
 
-.targetList > li {
-  min-width: 0;
-  padding: 0;
-  border: 0;
-}
-
-.targetHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.35rem;
-}
-
-.targetHeading > :last-child {
-  font-weight: 700;
-}
-
-.targetDetail {
-  margin: 0.25rem 0 0.4rem;
-  color: var(--muted);
-  font-size: 0.85rem;
-  line-height: 1.4;
+.goalCell .targetTrack {
+  width: min(100%, 5.25rem);
 }
 
 .targetTrack,
@@ -525,206 +322,215 @@
 .channelBar {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #3b82f0, var(--blue));
+  background: #3976b2;
+  transition: width 180ms ease;
 }
 
 .targetReached {
-  background: linear-gradient(90deg, #1f5688, #163f69);
+  background: #173f65;
 }
 
-/* Channels and payments share a row.
-   This grid is also used by the category and brand tables. */
-
-.salesMixGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: var(--gap);
-  min-width: 0;
+.mapCanvas {
+  position: relative;
+  z-index: 0;
+  width: 100%;
+  height: clamp(12rem, 18vw, 15.5rem);
+  overflow: hidden;
+  border-radius: 0.45rem;
+  background: #e4edf2;
 }
 
-.dashboard > .salesMixGrid > .panel:nth-child(1) {
-  background:
-    radial-gradient(110% 60% at 0% 0%, #e2f5ec 0%, transparent 70%),
-    linear-gradient(180deg, #f8fcfa 0%, #eef7f3 100%);
+.mapValues,
+.channelList,
+.targetList {
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
-.dashboard > .salesMixGrid > .panel:nth-child(2) {
-  background:
-    radial-gradient(110% 60% at 100% 0%, #ebe8fa 0%, transparent 70%),
-    linear-gradient(180deg, #faf9ff 0%, #f1effb 100%);
-}
-
-.salesMixGrid > .panel {
+.mapValues {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.85rem;
+  margin-top: 0.55rem;
+  font-size: 0.85rem;
 }
 
-.channelList {
+.mapValues li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.mapValues strong {
+  color: var(--navy);
+}
+
+.channelList,
+.targetList {
   display: grid;
-  flex: none;
-  align-content: start;
-  gap: 0.75rem;
+  gap: 0.7rem;
 }
 
-.channelLabel {
+.channelLabel,
+.targetHeading {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0.15rem 0.65rem;
+  gap: 0.12rem 0.55rem;
   margin-bottom: 0.25rem;
-  font-size: 0.95rem;
-  line-height: 1.35;
+  font-size: 0.9rem;
 }
 
-.channelLabel span:last-child {
+.channelLabel span:last-child,
+.targetDetail {
   color: var(--muted);
+  font-size: 0.85rem;
 }
 
-/* Product share sits beside the title when space allows */
+.targetDetail {
+  margin: 0.25rem 0;
+}
 
-.panel:has(> :global(#products-heading)) {
+/* Productos tiene dos tablas internas. En una columna de escritorio
+   estrecha se leen mejor apiladas. */
+.analysisGrid .salesMixGrid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.metricSkeleton,
+.skeletonLine {
+  display: block;
+  border-radius: 0.25rem;
+  background: #dce6ef;
+}
+
+.metricSkeleton {
+  width: 65%;
+  height: 0.85em;
+  margin-block: 0.15em;
+}
+
+.primaryKpi .metricSkeleton {
+  background: #6d8aa5;
+}
+
+.placeholder {
+  min-height: 12rem;
+}
+
+.skeletonLine {
+  height: 0.8rem;
+  margin: 1rem 0;
+}
+
+.skeletonLine:last-child {
+  width: 68%;
+}
+
+.messagePanel {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 1rem;
+  align-items: center;
+  gap: 0.55rem 1rem;
+  min-height: 5rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.6rem;
+  background: var(--surface);
 }
 
-.panel:has(> :global(#products-heading)) > .salesMixGrid {
-  flex-basis: 100%;
-}
-
-/* Day/hour matrix and open stores share a row on desktop.
-   Wrap SalesByTime and OpenStores in <div className={styles.detailGrid}> */
-
-.detailGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--gap);
-  min-width: 0;
-}
-
-.detailGrid > * {
-  min-width: 0;
+.messagePanel button {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--blue);
+  border-radius: 0.4rem;
+  background: white;
+  color: var(--blue-dark);
+  cursor: pointer;
 }
 
 .footer {
-  padding-top: 0.25rem;
+  padding-block: 0.3rem;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
-/* Tablet */
+@media (max-width: 1150px) {
+  .analysisGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-@media (max-width: 1100px) {
-  .detailGrid {
-    grid-template-columns: minmax(0, 1fr);
+  .analysisGrid > :last-child {
+    grid-column: 1 / -1;
+  }
+
+  .analysisGrid .salesMixGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 1050px) {
+@media (max-width: 950px) {
+  .overviewGrid,
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mapCanvas {
+    height: 15rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .filterBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .kpiGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
-  .geographyGrid {
+@media (max-width: 620px) {
+  .analysisGrid,
+  .salesMixGrid,
+  .analysisGrid .salesMixGrid {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .geographyGrid > .panel .salesMap {
-    height: 12rem;
-  }
-}
-
-/* Mobile */
-
-@media (max-width: 700px) {
-  .salesMixGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .targetList {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .targetList > li + li {
-    padding-top: 0.55rem;
-    border-top: 1px solid var(--border);
-  }
-}
-
-@media (max-width: 600px) {
   .dashboard {
-    padding: 0.85rem;
+    padding-inline: 0.75rem;
   }
 
-  .header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.9rem;
+  .panel {
+    padding-inline: 0.7rem;
   }
 
-  .departmentFilter {
-    width: 100%;
-  }
-
-  .filterOption span {
-    min-height: 2.75rem;
-    padding-inline: 0.4rem;
-  }
-
-  .departmentColumn {
-    display: none;
-  }
-
-  .rankingTable th,
-  .rankingTable td,
-  .paymentTable th,
-  .paymentTable td {
-    padding-inline: 0.35rem;
-  }
-}
-
-@media (max-width: 480px) {
-  .kpiGrid {
-    gap: 0.65rem;
+  .rankingTable {
+    min-width: 30rem;
   }
 
   .kpiCard {
-    display: grid;
-    align-content: start;
-    gap: 0.5rem;
-    padding: 0.8rem;
-  }
-
-  .kpiIcon {
-    width: 1.85rem;
-    height: 1.85rem;
-  }
-
-  .kpiIcon svg {
-    width: 1.05rem;
-    height: 1.05rem;
-  }
-
-  .kpiMetric dt {
-    font-size: 0.85rem;
-  }
-
-  .kpiMetric dd {
-    font-size: 1.35rem;
+    padding: 0.65rem 0.7rem;
   }
 }
 
-@media (max-width: 350px) {
-  .kpiGrid {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 360px) {
+  .header h1 {
+    padding-inline-start: 0;
+    border: 0;
   }
 
-  .kpiCard {
-    display: flex;
-    align-items: center;
+  .filterBar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .targetFill,
+  .targetReached,
+  .channelBar {
+    transition: none;
   }
 }

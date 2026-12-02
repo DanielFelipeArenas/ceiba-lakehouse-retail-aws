@@ -1,118 +1,218 @@
-import { geoIdentity, geoPath } from "d3-geo";
-import departmentsMap from "./colombia-departments.json";
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import "leaflet/dist/leaflet.css";
+import { getDepartmentColor } from "./departmentColors";
 import styles from "./page.module.css";
+import mapStyles from "./SalesMap.module.css";
 
-const departmentCodes = {
-  Boyacá: "15",
-  Santander: "68",
-};
-
-const pesos = new Intl.NumberFormat("es-CO", {
+const currency = new Intl.NumberFormat("es-CO", {
   style: "currency",
   currency: "COP",
   maximumFractionDigits: 0,
 });
 
-const projection = geoIdentity()
-  .reflectY(true)
-  .fitExtent(
-    [
-      [8, 8],
-      [412, 312],
-    ],
-    departmentsMap
+function markerRadius(sales) {
+  return Math.max(5, Math.sqrt(Math.max(0, sales) / 10000000) * 21);
+}
+
+function groupMunicipalities(stores) {
+  const groups = new Map();
+
+  for (const store of stores) {
+    const key = `${store.department}/${store.municipality}`;
+    let point = groups.get(key);
+
+    if (!point) {
+      point = {
+        key,
+        name: store.municipality,
+        department: store.department,
+        departmentId: store.departmentId,
+        latitude: null,
+        longitude: null,
+        sales: 0,
+      };
+
+      groups.set(key, point);
+    }
+
+    point.sales += store.sales;
+
+    if (
+      Number.isFinite(store.latitude) &&
+      Number.isFinite(store.longitude) &&
+      Math.abs(store.latitude) <= 90 &&
+      Math.abs(store.longitude) <= 180
+    ) {
+      point.latitude = store.latitude;
+      point.longitude = store.longitude;
+    }
+  }
+
+  return [...groups.values()].sort(
+    (first, second) => second.sales - first.sales
   );
-
-const drawPath = geoPath(projection);
-
-const mapRegions = departmentsMap.features.map((feature) => ({
-  id: feature.properties.divipola_dep,
-  name: feature.properties.dpto_nombre,
-  path: drawPath(feature),
-}));
-
-function getRegionColor(sales) {
-  if (sales === undefined) return "#e2e8ee";
-  if (sales < 12000000) return "#91b2ce";
-  return "#315c83";
 }
 
 export default function SalesMap({ stores }) {
-  const salesByDepartment = new Map();
+  const containerRef = useRef(null);
+  const [engine, setEngine] = useState(null);
+  const [failed, setFailed] = useState(false);
 
-  for (const store of stores) {
-    const previousSales = salesByDepartment.get(store.department) ?? 0;
-    salesByDepartment.set(store.department, previousSales + store.sales);
-  }
+  const points = useMemo(() => groupMunicipalities(stores), [stores]);
 
-  const salesByCode = new Map(
-    Array.from(salesByDepartment, ([name, sales]) => [
-      departmentCodes[name],
-      sales,
-    ])
-  );
+  const visibleDepartments = useMemo(() => {
+    const departments = new Map();
+
+    for (const point of points) {
+      departments.set(point.department, point.departmentId);
+    }
+
+    return [...departments.entries()].sort(([first], [second]) =>
+      first.localeCompare(second, "es-CO")
+    );
+  }, [points]);
+
+  useEffect(() => {
+    let active = true;
+    let map;
+    let resizeObserver;
+
+    async function initialize() {
+      try {
+        const module = await import("leaflet");
+        const L = module.default ?? module;
+
+        if (!active || !containerRef.current) return;
+
+        map = L.map(containerRef.current, {
+          scrollWheelZoom: false,
+        }).setView([4.6, -74.1], 5);
+
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+        }).addTo(map);
+
+        const markers = L.layerGroup().addTo(map);
+
+        if ("ResizeObserver" in window) {
+          resizeObserver = new ResizeObserver(() => map.invalidateSize());
+          resizeObserver.observe(containerRef.current);
+        }
+
+        setEngine({ L, map, markers });
+      } catch {
+        if (active) setFailed(true);
+      }
+    }
+
+    initialize();
+
+    return () => {
+      active = false;
+      resizeObserver?.disconnect();
+      map?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!engine) return;
+
+    const { L, map, markers } = engine;
+    markers.clearLayers();
+
+    const coordinates = [];
+
+    for (const point of points) {
+      if (point.latitude == null || point.longitude == null) continue;
+
+      const position = [point.latitude, point.longitude];
+      const color = getDepartmentColor(point.departmentId);
+      coordinates.push(position);
+
+      const popup = document.createElement("span");
+      popup.textContent =
+        `${point.name}, ${point.department} · ${currency.format(point.sales)}`;
+
+      L.circleMarker(position, {
+        radius: markerRadius(point.sales),
+        color: color.border,
+        fillColor: color.fill,
+        fillOpacity: 0.76,
+        weight: 2,
+      })
+        .bindPopup(popup)
+        .addTo(markers);
+    }
+
+    if (coordinates.length === 1) {
+      map.setView(coordinates[0], 10, { animate: false });
+    } else if (coordinates.length > 1) {
+      map.fitBounds(coordinates, {
+        padding: [32, 32],
+        maxZoom: 10,
+        animate: false,
+      });
+    } else {
+      map.setView([4.6, -74.1], 5, { animate: false });
+    }
+  }, [engine, points]);
 
   return (
     <section className={styles.panel} aria-labelledby="map-heading">
-      <h2 id="map-heading">Ventas por departamento</h2>
+      <h2 id="map-heading">Ventas por municipio</h2>
 
-      <svg
-        className={styles.salesMap}
-        viewBox="0 0 420 320"
-        role="img"
-        aria-label="Mapa de Colombia con ventas por departamento. Las cifras se detallan debajo."
-      >
-        {mapRegions.map((region) => {
-          const sales = salesByCode.get(region.id);
-          const salesLabel =
-            sales === undefined
-              ? "Sin datos en la selección"
-              : pesos.format(sales);
+      <div className={mapStyles.mapKey}>
+        <p>A mayor tamaño del círculo, mayores ventas.</p>
 
-          const regionTitle = `${region.name} · ${salesLabel}`;
+        <ul aria-label="Colores por departamento">
+          {visibleDepartments.map(([name, id]) => {
+            const color = getDepartmentColor(id);
 
-          return (
-            <path
-              key={region.id}
-              d={region.path}
-              fill={getRegionColor(sales)}
-              fillRule="evenodd"
-              stroke="#ffffff"
-              strokeWidth="0.8"
-            >
-              <title>{regionTitle}</title>
-            </path>
-          );
-        })}
-      </svg>
-
-      <div className={styles.mapLegend} aria-label="Escala de ventas">
-        <span>
-          <i style={{ background: "#e2e8ee" }} />
-          Sin datos
-        </span>
-        <span>
-          <i style={{ background: "#91b2ce" }} />
-          Menos de $12 millones
-        </span>
-        <span>
-          <i style={{ background: "#315c83" }} />
-          $12 millones o más
-        </span>
+            return (
+              <li key={name}>
+                <span
+                  className={mapStyles.swatch}
+                  aria-hidden="true"
+                  style={{
+                    backgroundColor: color.fill,
+                    borderColor: color.border,
+                  }}
+                />
+                {name}
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
-      <ul className={styles.mapValues}>
-        {Array.from(salesByDepartment, ([name, sales]) => (
-          <li key={name}>
-            <span>{name}</span>
-            <strong>{pesos.format(sales)}</strong>
+      {failed ? (
+        <p role="status">
+          No se pudo abrir el mapa. Consulta los importes debajo.
+        </p>
+      ) : (
+        <div
+          ref={containerRef}
+          className={styles.mapCanvas}
+          role="region"
+          aria-label="Mapa de ventas por municipio en Colombia"
+        />
+      )}
+
+      <ul className={styles.mapValues} aria-label="Ventas por municipio">
+        {points.map((point) => (
+          <li key={point.key}>
+            <span>
+              {point.name}
+              {point.latitude == null ? " · Sin ubicación" : ""}
+            </span>
+            <strong>{currency.format(point.sales)}</strong>
           </li>
         ))}
       </ul>
-
-      <p className={styles.mapSource}>
-        Cartografía: DANE · MGN 2025, simplificación de mapas-colombia.
-      </p>
     </section>
   );
 }

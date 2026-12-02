@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { getDashboardDemo } from "./dashboardDemo";
 import styles from "./page.module.css";
 import timeStyles from "./SalesByTime.module.css";
 
@@ -14,27 +15,7 @@ const weekDays = [
   "Domingo",
 ];
 
-// Provisional monthly sales grouped by store, weekday, hour and day type.
-// Store IDs match the demo stores in page.js.
-const demoSalesByTime = [
-  // Tunja: $8.000.000
-  { storeId: 1, dayOfWeek: 1, hour: 10, dayType: "holiday", netSales: 1600000 },
-  { storeId: 1, dayOfWeek: 1, hour: 10, dayType: "regular", netSales: 1200000 },
-  { storeId: 1, dayOfWeek: 2, hour: 17, dayType: "regular", netSales: 2800000 },
-  { storeId: 1, dayOfWeek: 6, hour: 12, dayType: "regular", netSales: 2400000 },
-
-  // Duitama: $5.000.000
-  { storeId: 2, dayOfWeek: 1, hour: 10, dayType: "holiday", netSales: 500000 },
-  { storeId: 2, dayOfWeek: 1, hour: 10, dayType: "regular", netSales: 750000 },
-  { storeId: 2, dayOfWeek: 2, hour: 17, dayType: "regular", netSales: 2250000 },
-  { storeId: 2, dayOfWeek: 6, hour: 12, dayType: "regular", netSales: 1500000 },
-
-  // Bucaramanga: $10.000.000
-  { storeId: 3, dayOfWeek: 1, hour: 10, dayType: "holiday", netSales: 1500000 },
-  { storeId: 3, dayOfWeek: 1, hour: 10, dayType: "regular", netSales: 1500000 },
-  { storeId: 3, dayOfWeek: 2, hour: 17, dayType: "regular", netSales: 2500000 },
-  { storeId: 3, dayOfWeek: 6, hour: 12, dayType: "regular", netSales: 4500000 },
-];
+const juneTimeRows = getDashboardDemo().times;
 
 const pesos = new Intl.NumberFormat("es-CO", {
   style: "currency",
@@ -53,20 +34,20 @@ function getCellClass(amount, peakSales) {
   return timeStyles.lowCell;
 }
 
-export default function SalesByTime({ stores }) {
+export default function SalesByTime({ stores, rows = juneTimeRows }) {
   const [selectedStore, setSelectedStore] = useState("all");
   const [selectedDayType, setSelectedDayType] = useState("all");
 
   const availableStoreIds = new Set(stores.map((store) => store.id));
 
-  const filteredRows = demoSalesByTime.filter((row) => {
-    const matchesDepartment = availableStoreIds.has(row.storeId);
+  const filteredRows = rows.filter((row) => {
+    const matchesAvailableStore = availableStoreIds.has(row.storeId);
     const matchesStore =
       selectedStore === "all" || row.storeId === Number(selectedStore);
     const matchesDayType =
       selectedDayType === "all" || row.dayType === selectedDayType;
 
-    return matchesDepartment && matchesStore && matchesDayType;
+    return matchesAvailableStore && matchesStore && matchesDayType;
   });
 
   const hours = [...new Set(filteredRows.map((row) => row.hour))].sort(

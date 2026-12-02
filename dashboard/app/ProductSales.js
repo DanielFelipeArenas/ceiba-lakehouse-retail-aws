@@ -1,72 +1,7 @@
+import { getDashboardDemo } from "./dashboardDemo";
 import styles from "./page.module.css";
 
-// Demo sales grouped by store, category and brand.
-// Store IDs match the three demo stores in page.js.
-const demoProductSales = [
-  {
-    storeId: 1,
-    category: "Alimentos",
-    brand: "Ceiba",
-    isPrivateLabel: true,
-    netSales: 2400000,
-  },
-  {
-    storeId: 1,
-    category: "Alimentos",
-    brand: "Campo Claro",
-    isPrivateLabel: false,
-    netSales: 3600000,
-  },
-  {
-    storeId: 1,
-    category: "Aseo",
-    brand: "Brisa",
-    isPrivateLabel: false,
-    netSales: 2000000,
-  },
-  {
-    storeId: 2,
-    category: "Alimentos",
-    brand: "Ceiba",
-    isPrivateLabel: true,
-    netSales: 2000000,
-  },
-  {
-    storeId: 2,
-    category: "Alimentos",
-    brand: "Campo Claro",
-    isPrivateLabel: false,
-    netSales: 1250000,
-  },
-  {
-    storeId: 2,
-    category: "Aseo",
-    brand: "Brisa",
-    isPrivateLabel: false,
-    netSales: 1750000,
-  },
-  {
-    storeId: 3,
-    category: "Alimentos",
-    brand: "Ceiba",
-    isPrivateLabel: true,
-    netSales: 2000000,
-  },
-  {
-    storeId: 3,
-    category: "Alimentos",
-    brand: "Campo Claro",
-    isPrivateLabel: false,
-    netSales: 5000000,
-  },
-  {
-    storeId: 3,
-    category: "Aseo",
-    brand: "Brisa",
-    isPrivateLabel: false,
-    netSales: 3000000,
-  },
-];
+const juneProductRows = getDashboardDemo().products;
 
 const pesos = new Intl.NumberFormat("es-CO", {
   style: "currency",
@@ -75,6 +10,7 @@ const pesos = new Intl.NumberFormat("es-CO", {
 });
 
 const percent = new Intl.NumberFormat("es-CO", {
+  style: "percent",
   maximumFractionDigits: 1,
 });
 
@@ -87,7 +23,10 @@ function rankBySales(rows, field) {
     totals.set(name, previousSales + row.netSales);
   }
 
-  return Array.from(totals, ([name, netSales]) => ({ name, netSales })).sort(
+  return Array.from(totals, ([name, netSales]) => ({
+    name,
+    netSales,
+  })).sort(
     (first, second) =>
       second.netSales - first.netSales ||
       first.name.localeCompare(second.name, "es-CO")
@@ -108,10 +47,10 @@ function ProductRanking({ title, columnLabel, rows }) {
         </thead>
 
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.name}>
-              <th scope="row">{row.name}</th>
-              <td>{pesos.format(row.netSales)}</td>
+          {rows.map(({ name, netSales }) => (
+            <tr key={name}>
+              <th scope="row">{name}</th>
+              <td>{pesos.format(netSales)}</td>
             </tr>
           ))}
         </tbody>
@@ -120,30 +59,24 @@ function ProductRanking({ title, columnLabel, rows }) {
   );
 }
 
-export default function ProductSales({ stores }) {
-  const selectedStoreIds = new Set(stores.map((store) => store.id));
+export default function ProductSales({ stores = [], rows }) {
+  const storeIds = new Set(stores.map((store) => store.id));
+  const selectedRows =
+    rows ?? juneProductRows.filter((row) => storeIds.has(row.storeId));
 
-  const selectedRows = demoProductSales.filter((row) =>
-    selectedStoreIds.has(row.storeId)
-  );
+  const topCategories = rankBySales(selectedRows, "category");
+  const topBrands = rankBySales(selectedRows, "brand");
 
-  const totalSales = selectedRows.reduce(
-    (total, row) => total + row.netSales,
-    0
-  );
+  let totalSales = 0;
+  let privateLabelSales = 0;
 
-  const privateLabelSales = selectedRows.reduce(
-    (total, row) => total + (row.isPrivateLabel ? row.netSales : 0),
-    0
-  );
+  for (const row of selectedRows) {
+    totalSales += row.netSales;
 
-  // These three fields match the data object in the products API contract.
-  const data = {
-    topCategories: rankBySales(selectedRows, "category"),
-    topBrands: rankBySales(selectedRows, "brand"),
-    privateLabelSharePercent:
-      totalSales === 0 ? null : (privateLabelSales / totalSales) * 100,
-  };
+    if (row.isPrivateLabel) {
+      privateLabelSales += row.netSales;
+    }
+  }
 
   return (
     <section className={styles.panel} aria-labelledby="products-heading">
@@ -158,9 +91,9 @@ export default function ProductSales({ stores }) {
           <p className={styles.panelNote}>
             Participación de marca propia:{" "}
             <strong>
-              {data.privateLabelSharePercent === null
+              {totalSales === 0
                 ? "Sin dato"
-                : `${percent.format(data.privateLabelSharePercent)} %`}
+                : percent.format(privateLabelSales / totalSales)}
             </strong>
           </p>
 
@@ -168,13 +101,13 @@ export default function ProductSales({ stores }) {
             <ProductRanking
               title="Categorías por ventas"
               columnLabel="Categoría"
-              rows={data.topCategories}
+              rows={topCategories}
             />
 
             <ProductRanking
               title="Marcas por ventas"
               columnLabel="Marca"
-              rows={data.topBrands}
+              rows={topBrands}
             />
           </div>
         </>
