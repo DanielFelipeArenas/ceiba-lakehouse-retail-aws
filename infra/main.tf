@@ -40,7 +40,10 @@ module "catalog" {
   glue_role_arn = module.security.glue_role_arn
 }
 
+
+
 module "orchestration" {
-  source   = "./modules/orchestration"
-  proyecto = var.proyecto
+  source       = "./modules/orchestration"
+  proyecto     = var.proyecto
+  sfn_role_arn = module.security.sfn_role_arn
 }
