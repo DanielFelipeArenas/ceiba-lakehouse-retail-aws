@@ -199,6 +199,14 @@ def normalizar_divipola(df: DataFrame) -> DataFrame:
     return _normalizar_municipio(df).select("cod_municipio_dane", "municipio", "departamento", "region")
 
 
+def seleccionar_tienda_vigente(df: DataFrame, zona: str | None):
+    df = _normalizar_texto(df, ["cod_tienda"])
+    df = _parse_timestamp(df, "updated_at", zona)
+    df, invalidas = separar_filas_invalidas(df, ["cod_tienda"], ["updated_at"])
+    vigentes, descartadas, _, ambiguas = deduplicar_versiones(df, ["cod_tienda"])
+    return vigentes, descartadas, invalidas, ambiguas
+
+
 def normalizar_tienda(
     tienda: DataFrame,
     divipola: DataFrame,

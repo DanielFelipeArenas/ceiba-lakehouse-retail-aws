@@ -24,6 +24,7 @@ from src.silver.reglas import (
     normalizar_cliente,
     normalizar_divipola,
     normalizar_tienda,
+    seleccionar_tienda_vigente,
     retirar_pii_cliente,
     separar_filas_invalidas,
     tipar_detalle,
@@ -323,6 +324,12 @@ def main() -> None:
     # Silver de tiendas requiere el CSV DIVIPOLA preparado por la ingesta de catálogos.
     tienda_input = source("tienda", required=bool(args.bronze_database))
     if tienda_input is not None and args.divipola:
+        tienda_input, descartadas, invalidas, ambiguas = seleccionar_tienda_vigente(
+            tienda_input, args.timezone_bronze
+        )
+        counts.append(("tienda: versiones anteriores o repetidas", descartadas))
+        quarantine(invalidas, "tienda", "invalid_cast_or_key")
+        quarantine(ambiguas, "tienda", "ambiguous_versions")
         zona_input = source("zona_comercial")
         caja_input = source("caja")
         divipola_raw = (
