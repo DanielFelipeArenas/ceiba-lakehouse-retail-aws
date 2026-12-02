@@ -39,6 +39,13 @@ def run(root):
                        F.lit("base_inicial").alias("_lote"), F.current_timestamp().alias("_fecha_ingesta"),
                        F.lit("hash").alias("_hash_registro"))
         df.writeTo(f"glue_catalog.bronze.{table}").using("iceberg").create()
+        if table in {"factura", "detalle_factura", "pago_factura", "tienda"}:
+            lote = df.withColumn("_lote", F.lit("lote_01")).withColumn("_fuente", F.lit("lotes"))
+            if table == "tienda":
+                lote = (lote.withColumn("nombre", F.lit("Tienda actualizada"))
+                        .withColumn("updated_at", F.lit("2026-09-05T12:00:00Z"))
+                        .withColumn("_hash_registro", F.lit("actualizada")))
+            lote.writeTo(f"glue_catalog.bronze.{table}").append()
     geo = root / "geo.csv"
     geo.write_text("cod_municipio_dane,municipio,departamento,region\n5001,Medellin,Antioquia,Andina\n")
     holidays = root / "festivos.csv"
@@ -59,6 +66,12 @@ def run(root):
         assert len(rows) == 1 and rows[0][measure] == 20, table
     for table in ("cliente", "tienda", "divipola"):
         assert spark.read.parquet(f"{silver}/{table}").first().cod_municipio_dane == "05001", table
+    assert spark.read.parquet(f"{gold}/dim_tienda").select("nombre").first().nombre == "Tienda actualizada"
+    for table, measure in (("agg_marcas_dia", "valor_neto"), ("agg_tickets_hora_canal", "valor_neto"),
+                           ("agg_pagos_dia_canal", "valor")):
+        rows = spark.read.parquet(f"{gold}/{table}").collect()
+        assert len(rows) == 1 and rows[0][measure] == 20
+    assert spark.read.parquet(f"{gold}/agg_tickets_hora_canal").first().numero_facturas == 1
     client = spark.read.parquet(f"{gold}/dim_cliente").filter("cliente_sk <> -1").first()
     assert (client.municipio, client.departamento) == ("Medellin", "Antioquia")
     assert spark.read.parquet(f"{gold}/fact_metas").first().fecha_sk == 20260701
