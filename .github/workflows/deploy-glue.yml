@@ -61,5 +61,11 @@ jobs:
           aws s3 cp config/ingestion_sources.json \
             "${DEST}/ingestion_sources.json" --only-show-errors
 
+          python3 scripts/empaquetar_src.py
+          for script in to_silver to_gold load_serving; do
+            aws s3 cp "jobs/${script}.py" "${DEST}/${script}.py" --only-show-errors
+          done
+          aws s3 cp build/src.zip "${DEST}/src.zip" --only-show-errors
+
           echo "Release: ${RELEASE_SHA}" >> "$GITHUB_STEP_SUMMARY"
           echo "Location: ${DEST}" >> "$GITHUB_STEP_SUMMARY"
