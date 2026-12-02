@@ -57,3 +57,9 @@ module "etl" {
   hmac_secret_name = "${var.proyecto}/hmac-documento"
   dw_secret_name   = "${var.proyecto}/neon-dw"
 }
+
+module "api_gateway" {
+  source       = "./modules/api_gateway"
+  proyecto     = var.proyecto
+  api_role_arn = module.security.api_role_arn
+}
