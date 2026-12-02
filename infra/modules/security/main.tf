@@ -146,3 +146,40 @@ resource "aws_secretsmanager_secret" "hmac_documento" {
   name                    = "${var.proyecto}/hmac-documento"
   recovery_window_in_days = 0
 }
+
+resource "aws_secretsmanager_secret" "neon_dw_lectura" {
+  name                    = "${var.proyecto}/neon-dw-lectura"
+  recovery_window_in_days = 0
+}
+
+resource "aws_iam_role" "api" {
+  name = "${var.proyecto}-api"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "api_basico" {
+  role       = aws_iam_role.api.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_iam_role_policy" "api" {
+  name = "${var.proyecto}-api-acceso"
+  role = aws_iam_role.api.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = aws_secretsmanager_secret.neon_dw_lectura.arn
+    }]
+  })
+}
