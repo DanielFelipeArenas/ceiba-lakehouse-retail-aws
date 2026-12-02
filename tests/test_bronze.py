@@ -33,10 +33,15 @@ class TestBronzeContract(unittest.TestCase):
         self.assertEqual(CONFIG["version"], 2)
         total = sum(entry["expected_count"] for batch in CONFIG["batches"].values()
                     for entry in batch["tables"].values())
-        self.assertEqual(total, 4343953)
+        self.assertEqual(total, 4344238)
 
     def test_modes_all_batches(self):
-        for batch_id, size in [("base_inicial", 14), ("lote_01", 4), ("lote_02", 4)]:
+        for batch_id, size in [
+            ("base_inicial", 14),
+            ("lote_01", 4),
+            ("lote_02", 4),
+            ("catalogos", 3),
+        ]:
             for mode in ("validar", "completo"):
                 _, names = select_tables(CONFIG, batch_id, mode, "landing")
                 self.assertEqual(len(names), size)
