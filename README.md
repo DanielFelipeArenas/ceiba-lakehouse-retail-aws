@@ -327,22 +327,22 @@ El tablero reúne los ocho grupos de indicadores en una experiencia de consulta 
 <!-- Capturas del prototipo. Conservar estos enlaces cuando las imágenes se integren al main. -->
 
 <p align="center">
-  <img src="docs/images/1_dise%C3%B1o_uno.png" alt="Ceiba: captura del prototipo del tablero, vista 1" width="95%">
+  <img src="docs/images/dashboard-design-01.png" alt="Ceiba: captura del prototipo del tablero, vista 1" width="95%">
 </p>
 
 <p align="center">
-  <img src="docs/images/2_dise%C3%B1o_uno.png" alt="Ceiba: captura del prototipo del tablero, vista 2" width="95%">
+  <img src="docs/images/dashboard-design-02.png" alt="Ceiba: captura del prototipo del tablero, vista 2" width="95%">
 </p>
 
 <p align="center">
-  <img src="docs/images/3_dise%C3%B1o_uno.png" alt="Ceiba: captura del prototipo del tablero, vista 3" width="95%">
+  <img src="docs/images/dashboard-design-03.png" alt="Ceiba: captura del prototipo del tablero, vista 3" width="95%">
 </p>
 
 > Las capturas corresponden al prototipo de interfaz. Los datos de demostración no certifican que el tablero esté conectado a la API desplegada ni al modelo analítico real.
 
 El alojamiento previsto para el frontend es Vercel. La URL definitiva se documentará cuando el despliegue y la integración estén verificados.
 
-## Seguridad e infraestructura
+## Seguridad e infraestructura.
 
 ### Seguridad del dato
 
