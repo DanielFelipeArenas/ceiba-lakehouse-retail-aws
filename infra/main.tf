@@ -46,6 +46,7 @@ module "orchestration" {
   source       = "./modules/orchestration"
   proyecto     = var.proyecto
   sfn_role_arn = module.security.sfn_role_arn
+  etl_jobs     = module.etl.job_names
 }
 
 module "etl" {
