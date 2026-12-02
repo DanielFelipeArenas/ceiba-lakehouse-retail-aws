@@ -174,6 +174,12 @@ def tipar_pago(df: DataFrame) -> DataFrame:
     return df.drop("num_autorizacion") if "num_autorizacion" in df.columns else df
 
 
+def _normalizar_municipio(df: DataFrame) -> DataFrame:
+    columna = "cod_municipio_dane"
+    codigo = F.regexp_replace(F.trim(F.col(columna).cast("string")), r"\.0$", "")
+    return df.withColumn(columna, F.when(codigo.rlike(r"^[0-9]{4,5}$"), F.lpad(codigo, 5, "0")))
+
+
 def normalizar_divipola(df: DataFrame) -> DataFrame:
     aliases = {
         "cod_municipio_dane": (
@@ -190,17 +196,7 @@ def normalizar_divipola(df: DataFrame) -> DataFrame:
         if source != target:
             df = df.withColumnRenamed(source, target)
 
-    return (
-        df.withColumn(
-            "cod_municipio_dane",
-            F.lpad(
-                F.regexp_replace(F.trim(F.col("cod_municipio_dane").cast("string")), r"\.0$", ""),
-                5,
-                "0",
-            ),
-        )
-        .select("cod_municipio_dane", "municipio", "departamento", "region")
-    )
+    return _normalizar_municipio(df).select("cod_municipio_dane", "municipio", "departamento", "region")
 
 
 def normalizar_tienda(
@@ -225,16 +221,8 @@ def normalizar_tienda(
                 tienda = _cast_if_present(tienda, column, "date")
 
     tienda = _normalizar_texto(tienda, ["cod_tienda", "cod_zona", "estado", "formato"])
-    tienda = tienda.withColumn(
-        "cod_municipio_dane",
-        F.lpad(
-            F.regexp_replace(
-                F.trim(F.col("cod_municipio_dane").cast("string")), r"\.0$", ""
-            ),
-            5,
-            "0",
-        ),
-    )
+    tienda = _normalizar_municipio(tienda)
+
     geografica = normalizar_divipola(divipola).alias("geo")
     zonas = zona.select(
         F.upper(F.trim(F.col("cod_zona"))).alias("_cod_zona"),
@@ -337,6 +325,8 @@ def normalizar_cliente(
     timezone_naive: str | None = None,
     retirar_pii: bool = True,
 ) -> DataFrame:
+    if "cod_municipio_dane" in df.columns:
+        df = _normalizar_municipio(df)
     for column in ("fecha_nacimiento", "fecha_registro", "updated_at", "_fecha_ingesta"):
         if column in df.columns and column in ("updated_at", "_fecha_ingesta"):
             zone = "UTC" if column == "_fecha_ingesta" else timezone_naive

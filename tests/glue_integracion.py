@@ -32,13 +32,15 @@ def run(root):
     }
     for table, row in {**{t: {c: values.get(c) for c in cols} for t, cols in to_silver.SOURCE_COLUMNS.items()},
                        **masters}.items():
+        if table == "cliente":
+            row["cod_municipio_dane"] = "5001"
         df = spark.range(1).select(*[F.lit(v).cast("string").alias(k) for k,v in row.items()])
         df = df.select("*", F.lit("uri").alias("_origen"), F.lit("neon").alias("_fuente"),
                        F.lit("base_inicial").alias("_lote"), F.current_timestamp().alias("_fecha_ingesta"),
                        F.lit("hash").alias("_hash_registro"))
         df.writeTo(f"glue_catalog.bronze.{table}").using("iceberg").create()
     geo = root / "geo.csv"
-    geo.write_text("cod_municipio_dane,municipio,departamento,region\n05001,Medellin,Antioquia,Andina\n")
+    geo.write_text("cod_municipio_dane,municipio,departamento,region\n5001,Medellin,Antioquia,Andina\n")
     holidays = root / "festivos.csv"
     holidays.write_text("Fecha,Nombre del festivo\n2026-07-20,Independencia\n")
     goals = root / "metas.csv"
@@ -55,6 +57,10 @@ def run(root):
                            ("agg_ventas_hora","valor_neto"), ("agg_pagos_dia","valor")]:
         rows = spark.read.parquet(f"{gold}/{table}").collect()
         assert len(rows) == 1 and rows[0][measure] == 20, table
+    for table in ("cliente", "tienda", "divipola"):
+        assert spark.read.parquet(f"{silver}/{table}").first().cod_municipio_dane == "05001", table
+    client = spark.read.parquet(f"{gold}/dim_cliente").filter("cliente_sk <> -1").first()
+    assert (client.municipio, client.departamento) == ("Medellin", "Antioquia")
     assert spark.read.parquet(f"{gold}/fact_metas").first().fecha_sk == 20260701
 
 
