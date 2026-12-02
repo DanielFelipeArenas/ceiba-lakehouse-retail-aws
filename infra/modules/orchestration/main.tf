@@ -8,14 +8,54 @@ resource "aws_dynamodb_table" "etl_control" {
     type = "S"
   }
 }
+locals {
+  silver_uri = "States.Format('s3://{}/silver/runs/{}', $.bucket, $$.Execution.Name)"
+  gold_uri   = "States.Format('s3://{}/gold/runs/{}', $.bucket, $$.Execution.Name)"
+  glue_task = {
+    Type       = "Task"
+    Resource   = "arn:aws:states:::glue:startJobRun.sync"
+    ResultPath = null
+    Retry = [{
+      ErrorEquals     = ["Glue.ConcurrentRunsExceededException"]
+      IntervalSeconds = 60
+      MaxAttempts     = 3
+      BackoffRate     = 2
+    }]
+    Catch = [{
+      ErrorEquals = ["States.ALL"]
+      ResultPath  = "$.error"
+      Next        = "MarcarFallido"
+    }]
+  }
+}
+
 resource "aws_sfn_state_machine" "pipeline_retail" {
   name     = "pipeline_retail"
   role_arn = var.sfn_role_arn
 
   definition = jsonencode({
-    Comment = "Registra el lote, lo carga a bronze y lo marca como completado"
-    StartAt = "RegistrarLote"
+    Comment = "Carga Bronze, Silver, Gold y Serving antes de completar el lote"
+    StartAt = "ValidarCargaCompleta"
     States = {
+      ValidarCargaCompleta = {
+        Type = "Choice"
+        Choices = [{
+          And = [
+            { Variable = "$.modo", IsPresent = true },
+            { Variable = "$.modo", StringEquals = "completo" },
+            { Variable = "$.fecha_corte", IsPresent = true },
+            { Variable = "$.fecha_corte", IsString = true },
+            { Variable = "$.fecha_corte", StringMatches = "*-*-*" }
+          ]
+          Next = "RegistrarLote"
+        }]
+        Default = "EntradaInvalida"
+      }
+      EntradaInvalida = {
+        Type  = "Fail"
+        Error = "EntradaInvalida"
+        Cause = "La carga a Serving requiere modo completo y fecha_corte en formato AAAA-MM-DD."
+      }
       RegistrarLote = {
         Type     = "Task"
         Resource = "arn:aws:states:::dynamodb:putItem"
@@ -41,9 +81,7 @@ resource "aws_sfn_state_machine" "pipeline_retail" {
         Type = "Succeed"
       }
 
-      ToBronze = {
-        Type     = "Task"
-        Resource = "arn:aws:states:::glue:startJobRun.sync"
+      ToBronze = merge(local.glue_task, {
         Parameters = {
           JobName = var.glue_job_bronze
           Arguments = {
@@ -58,20 +96,37 @@ resource "aws_sfn_state_machine" "pipeline_retail" {
             "--read_mode.$"      = "$.read_mode"
           }
         }
-        ResultPath = "$.glue_result"
-        Retry = [{
-          ErrorEquals     = ["Glue.ConcurrentRunsExceededException"]
-          IntervalSeconds = 60
-          MaxAttempts     = 3
-          BackoffRate     = 2
-        }]
-        Catch = [{
-          ErrorEquals = ["States.ALL"]
-          ResultPath  = "$.error"
-          Next        = "MarcarFallido"
-        }]
+        Next = "ToSilver"
+      })
+      ToSilver = merge(local.glue_task, {
+        Parameters = {
+          JobName = var.etl_jobs.to_silver
+          Arguments = {
+            "--bronze-database.$"  = "$.database"
+            "--output.$"           = local.silver_uri
+            "--fecha-referencia.$" = "$.fecha_corte"
+          }
+        }
+        Next = "ToGold"
+      })
+      ToGold = merge(local.glue_task, {
+        Parameters = {
+          JobName = var.etl_jobs.to_gold
+          Arguments = {
+            "--silver.$"      = local.silver_uri
+            "--output.$"      = local.gold_uri
+            "--fecha-corte.$" = "$.fecha_corte"
+          }
+        }
+        Next = "LoadServing"
+      })
+      LoadServing = merge(local.glue_task, {
+        Parameters = {
+          JobName   = var.etl_jobs.load_serving
+          Arguments = { "--gold.$" = local.gold_uri }
+        }
         Next = "MarcarCompletado"
-      }
+      })
 
       MarcarCompletado = {
         Type     = "Task"
