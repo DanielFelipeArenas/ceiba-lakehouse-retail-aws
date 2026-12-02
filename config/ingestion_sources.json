@@ -239,6 +239,87 @@
       "hash_types": {
         "activa": "boolean"
       }
+    },
+    "divipola_geografia": {
+      "columns": [
+        "cod_departamento",
+        "departamento",
+        "cod_municipio_dane",
+        "municipio",
+        "region",
+        "latitud",
+        "longitud"
+      ],
+      "hash_types": {
+        "latitud": "number",
+        "longitud": "number"
+      }
+    },
+    "festivos_colombia": {
+      "columns": [
+        "fecha",
+        "nombre_festivo",
+        "tipo"
+      ],
+      "hash_types": {
+        "fecha": "date"
+      }
+    },
+    "metas_venta": {
+      "columns": [
+        "cod_tienda",
+        "tienda",
+        "ene_25",
+        "feb_25",
+        "mar_25",
+        "abr_25",
+        "may_25",
+        "jun_25",
+        "jul_25",
+        "ago_25",
+        "sep_25",
+        "oct_25",
+        "nov_25",
+        "dic_25",
+        "ene_26",
+        "feb_26",
+        "mar_26",
+        "abr_26",
+        "may_26",
+        "jun_26",
+        "jul_26",
+        "ago_26",
+        "sep_26",
+        "oct_26",
+        "nov_26",
+        "dic_26"
+      ],
+      "hash_types": {
+        "ene_25": "number",
+        "feb_25": "number",
+        "mar_25": "number",
+        "abr_25": "number",
+        "may_25": "number",
+        "jun_25": "number",
+        "jul_25": "number",
+        "ago_25": "number",
+        "sep_25": "number",
+        "oct_25": "number",
+        "nov_25": "number",
+        "dic_25": "number",
+        "ene_26": "number",
+        "feb_26": "number",
+        "mar_26": "number",
+        "abr_26": "number",
+        "may_26": "number",
+        "jun_26": "number",
+        "jul_26": "number",
+        "ago_26": "number",
+        "sep_26": "number",
+        "oct_26": "number",
+        "nov_26": "number",
+        "dic_26": "number"
+      }
     }
   },
   "batches": {
@@ -379,6 +460,70 @@
         }
       },
       "source_timezone": "America/Bogota"
+    },
+    "catalogos": {
+      "format": "csv",
+      "source": "catalogos",
+      "source_timezone": "America/Bogota",
+      "test_tables": [
+        "divipola_geografia"
+      ],
+      "tables": {
+        "divipola_geografia": {
+          "path": "divipola_geografia.csv",
+          "expected_count": 62,
+          "root_aliases": {
+            "C\u00f3digo Departamento": "cod_departamento",
+            "Nombre Departamento": "departamento",
+            "C\u00f3digo Municipio": "cod_municipio_dane",
+            "Nombre Municipio": "municipio",
+            "Regi\u00f3n": "region",
+            "Latitud": "latitud",
+            "Longitud": "longitud"
+          }
+        },
+        "festivos_colombia": {
+          "path": "festivos_colombia.csv",
+          "expected_count": 72,
+          "root_aliases": {
+            "Fecha": "fecha",
+            "Nombre del festivo": "nombre_festivo",
+            "Tipo": "tipo"
+          }
+        },
+        "metas_venta": {
+          "path": "metas_venta.csv",
+          "expected_count": 151,
+          "root_aliases": {
+            "C\u00f3digo tienda": "cod_tienda",
+            "Tienda": "tienda",
+            "ene-25": "ene_25",
+            "feb-25": "feb_25",
+            "mar-25": "mar_25",
+            "abr-25": "abr_25",
+            "may-25": "may_25",
+            "jun-25": "jun_25",
+            "jul-25": "jul_25",
+            "ago-25": "ago_25",
+            "sep-25": "sep_25",
+            "oct-25": "oct_25",
+            "nov-25": "nov_25",
+            "dic-25": "dic_25",
+            "ene-26": "ene_26",
+            "feb-26": "feb_26",
+            "mar-26": "mar_26",
+            "abr-26": "abr_26",
+            "may-26": "may_26",
+            "jun-26": "jun_26",
+            "jul-26": "jul_26",
+            "ago-26": "ago_26",
+            "sep-26": "sep_26",
+            "oct-26": "oct_26",
+            "nov-26": "nov_26",
+            "dic-26": "dic_26"
+          }
+        }
+      }
     }
   }
 }
