@@ -1,13 +1,17 @@
 """Count checkpoints for local Silver runs."""
 
+import logging
 from pathlib import Path
 from typing import Any
+
+
+logger = logging.getLogger(__name__)
 
 
 def contar(df: Any, etiqueta: str, registro: list[tuple[str, int]]) -> int:
     filas = df.count()
     registro.append((etiqueta, filas))
-    print(f"[conteo] {etiqueta}: {filas}")
+    logger.info(f"[conteo] {etiqueta}: {filas}")
     return filas
 
 

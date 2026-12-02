@@ -1,10 +1,14 @@
 """Create a Bronze-like invoice set from the actual CSV and JSONL course lots."""
 
 import argparse
+import logging
 from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+
+
+logger = logging.getLogger(__name__)
 
 
 INVOICE_COLUMNS = [
@@ -86,9 +90,10 @@ def main() -> None:
         .partitionBy("_fuente", "_lote")
         .parquet(args.output)
     )
-    print(f"Bronze de facturas de lotes 1 y 2 escrito en {args.output}")
+    logger.info(f"Bronze de facturas de lotes 1 y 2 escrito en {args.output}")
     spark.stop()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

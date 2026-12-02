@@ -1,10 +1,14 @@
 """Build a small, local Bronze-like Parquet set from exported OLTP CSV files."""
 
 import argparse
+import logging
 from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+
+
+logger = logging.getLogger(__name__)
 
 
 TABLE_NAMES = {
@@ -84,7 +88,7 @@ def main() -> None:
             .withColumn("_hash_registro", F.sha2(F.concat_ws("||", *hash_parts), 256))
         )
         dataframes.append(df)
-        print(f"Bronze simulado: {path.name} -> _fuente={table}")
+        logger.info(f"Bronze simulado: {path.name} -> _fuente={table}")
 
     combined = dataframes[0]
     for df in dataframes[1:]:
@@ -95,9 +99,10 @@ def main() -> None:
         .partitionBy("_fuente", "_lote")
         .parquet(args.output)
     )
-    print(f"Bronze simulado escrito en {args.output}")
+    logger.info(f"Bronze simulado escrito en {args.output}")
     spark.stop()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

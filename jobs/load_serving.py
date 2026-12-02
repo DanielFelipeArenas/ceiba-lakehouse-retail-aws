@@ -1,9 +1,13 @@
 """Publica una instantánea Gold completa en PostgreSQL usando una transacción."""
 import argparse
+import logging
 import json
 
 import pyarrow.dataset as ds
 from pyspark.sql import SparkSession
+
+
+logger = logging.getLogger(__name__)
 
 TABLES = (
     "dim_fecha", "dim_hora", "dim_canal", "dim_medio_pago", "dim_tienda",
@@ -59,7 +63,8 @@ def main():
                     data = "".join("\t".join(copy_field(v) for v in row.values()) + "\n"
                                    for row in batch.to_pylist()).encode("utf8")
                     copy.writeToCopy(data, 0, len(data))
-                print(f"{name}: {copy.endCopy()} filas")
+                rows_loaded = copy.endCopy()
+                logger.info("%s: %d filas", name, rows_loaded)
             finally:
                 if copy.isActive():
                     copy.cancelCopy()
@@ -73,4 +78,5 @@ def main():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

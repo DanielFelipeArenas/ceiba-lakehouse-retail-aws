@@ -1,9 +1,13 @@
 """Validate local Silver outputs without printing personal data."""
 
 import argparse
+import logging
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+
+
+logger = logging.getLogger(__name__)
 
 
 EXPECTED = {
@@ -62,13 +66,14 @@ def main() -> None:
         failures.append("pago_factura contiene años distintos de 2026")
 
     for table, count, expected in rows:
-        print(f"{table}: {count} (esperado {expected})")
-    print(f"factura_id duplicados: {duplicate_ids}")
+        logger.info(f"{table}: {count} (esperado {expected})")
+    logger.info(f"factura_id duplicados: {duplicate_ids}")
     if failures:
         raise SystemExit("Validación fallida: " + "; ".join(failures))
-    print("Validación Silver correcta; no se imprimieron valores personales.")
+    logger.info("Validación Silver correcta; no se imprimieron valores personales.")
     spark.stop()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

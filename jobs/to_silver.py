@@ -1,6 +1,7 @@
 """Glue 5.0 Silver v0 pipeline; source-specific aliases remain configurable."""
 
 import argparse
+import logging
 import json
 import os
 import sys
@@ -29,6 +30,9 @@ from src.silver.reglas import (
     tipar_factura,
     tipar_pago,
 )
+
+logger = logging.getLogger(__name__)
+
 
 SOURCE_ALIASES = {
     "factura": {"factura", "facturas", "facturas.csv", "ventas.jsonl", "ventas_sep2026.csv"},
@@ -350,7 +354,7 @@ def main() -> None:
         contar(tienda, "tienda: códigos normalizados y DIVIPOLA cruzado", counts)
         clean_auxiliary(tienda).write.mode("overwrite").parquet(f"{args.output}/tienda")
     elif tienda_input is not None:
-        print(
+        logger.warning(
             "[omitido] Silver de tienda requiere --divipola; "
             "no se asumió el formato Bronze del catálogo de Aura."
         )
@@ -375,13 +379,14 @@ def main() -> None:
             df.unpersist()
     if args.bronze_database:
         for label, count in counts:
-            print(f"{label}: {count}")
+            logger.info(f"{label}: {count}")
     else:
         guardar_markdown(counts, args.evidencia, args.output)
     spark.stop()
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()
 
 

@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+
+logger = logging.getLogger(__name__)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,8 +31,9 @@ def main() -> None:
         display_path = output.relative_to(ROOT)
     except ValueError:
         display_path = output
-    print(f"Paquete creado: {display_path}")
+    logger.info(f"Paquete creado: {display_path}")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()
