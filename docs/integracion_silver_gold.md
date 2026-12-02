@@ -38,3 +38,15 @@ Para septiembre, primero incorporar las novedades de tiendas a través de Bronze
 Después de un Gold exitoso, ejecutar `jobs/load_serving.py` en Glue 5.0 con `--gold` apuntando a esa instantánea completa y `--secret-name` al secreto del proyecto Neon DW. Usar la conexión directa con TLS y las propiedades host, port, dbname, username y password. El rol necesita lectura S3 del Gold y acceso al secreto. Crear primero las tablas con 001_esquema_dw.sql y otorgar acceso al rol api_ro con 002_rol_solo_lectura.sql. La cuenta de carga necesita TRUNCATE e INSERT sobre las 12 tablas. La carga reemplaza las tablas juntas en una transacción y conserva los permisos.
 
 Se probó dos veces con el Gold real al 31 de agosto en una base aislada PostgreSQL 16. Ventas diarias quedó en 120.693 filas y 12.132.753.517,29 COP. La base local ocupó 76 MB. Para Aura, sql/dw/kpi_venta_diaria.sql recibe fecha y código de tienda. Con 2026-08-01 y BOG001 se esperan 1.840.212,39 COP. Se verificó la consulta con el rol api_ro y se contrastó el importe con el Parquet de Gold.
+
+## Consultas por canal y marca para Aura
+
+La instantánea actual de serving tiene 15 tablas. Aplicar el DDL actualizado antes de la nueva carga y conceder SELECT sobre las tablas nuevas al rol de la API con el script de permisos. Las tres tablas adicionales permiten filtrar por período, zona, departamento, formato y canal usando las dimensiones fecha, tienda y canal.
+
+| Tabla | Grano | Uso |
+|---|---|---|
+| dw.agg_marcas_dia | Fecha, tienda, canal, marca e indicador de marca propia | Ranking por SUM(valor_neto) y participación de marca propia sobre el total filtrado |
+| dw.agg_tickets_hora_canal | Fecha, hora, tienda y canal | Ventas por hora, número de facturas, ticket promedio y unidades por ticket |
+| dw.agg_pagos_dia_canal | Fecha, tienda, canal y medio de pago | Total, cantidad y distribución de pagos por canal |
+
+Cada tabla representa los mismos negocios desde una perspectiva diferente. Consultar cada agregado por separado. Para el ticket usar SUM(valor_neto) / NULLIF(SUM(numero_facturas), 0) después de aplicar los filtros.
