@@ -1,23 +1,41 @@
 openapi: 3.0.3
 info:
   title: Ceiba Sales Dashboard API
-  version: 0.2.0
-  description: >-
-    Technical contract. Dates are inclusive in America/Bogota.
-    Send COP amounts as numbers. Reject invalid dates, inverted ranges
-    and unsupported filters with 400. An empty valid selection returns 200.
+  version: 1.0.2
+  description: 'Ceiba public aggregate KPI API, based on the serving DDL supplied on 2026-12-01 and the confirmed current weekly schedule snapshot in Neon.
+    Next.js on Vercel calls API Gateway HTTP API, which invokes Lambda api_kpis; Lambda reads Neon PostgreSQL
+    schema dw using a read-only role, TLS (sslmode=require) and credentials retrieved at runtime from
+    Secrets Manager. Infrastructure is managed with Terraform. Restrict CORS to the deployed frontend
+    origin, configure throttling, HTTPS, CloudWatch and explicit scoped Lambda invoke permission. CORS
+    is not authentication. Public aggregate data only; no customer information or credentials. No user
+    authentication is required by the supplied project brief. Dates are inclusive in America/Bogota; a
+    monthly UI selection becomes the first and last calendar date. COP amounts and percentages are JSON
+    numbers, not formatted strings. Percentages use percentage points and are not capped at 100. Omit
+    optional filters for All (do not send all); combine filters with AND. Reject invalid, unknown, duplicated,
+    empty or unsupported query parameters with 400; validate catalog codes against dimensions. Valid empty
+    selections within verified loaded coverage return 200 with zero totals, empty arrays and null undefined
+    ratios. An unloaded or unverified required dataset is not an empty result: return 503. Never estimate
+    missing information or use demo data as live data. AWS-generated errors may have a native envelope.
+    DDL alignment does not certify loaded data, ETL semantics or deployment.'
 paths:
   /v1/kpis/sales-summary:
     get:
       operationId: getSalesSummary
-      description: "Count each eligible invoice once. Empty result: hasData=false, totals zero, ratios null."
+      description: Use agg_tickets_hora_canal as the sole source of netSales, units and invoiceCount;
+        join date, store and channel dimensions on surrogate keys and apply all sales filters. Sum valor_neto,
+        unidades and numero_facturas independently over its grain (fecha_sk, hora_sk, tienda_sk, canal_sk).
+        ETL must establish that each eligible invoice contributes to one partition only. Never count category
+        rows or sum overlapping hourly aggregates. averageTicket=netSales/invoiceCount; unitsPerTicket=sum(unidades)/invoiceCount.
+        Ratios are null when count is zero; hasData=true iff at least one matching group exists (even
+        when net sales are zero). For verified empty results return hasData=false, netSales=0, invoiceCount=0
+        and ratios=null. Return 503 if required data or invoice-count semantics are not verified.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/channelId'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/channelId'
       responses:
         '200':
           description: Successful query
@@ -25,26 +43,85 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/SalesSummary'}
-              example: {"data":{"currency":"COP","hasData":true,"netSales":13000000,"invoiceCount":260,"averageTicket":50000,"unitsPerTicket":2.4}}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/SalesSummary'
+              examples:
+                illustrative:
+                  summary: Illustrative response; not live data
+                  value:
+                    data:
+                      currency: COP
+                      hasData: true
+                      netSales: 23000000
+                      invoiceCount: 460
+                      averageTicket: 50000
+                      unitsPerTicket: 2.4
+                channelFiltered:
+                  summary: Illustrative response; not live data
+                  value:
+                    data:
+                      currency: COP
+                      hasData: true
+                      netSales: 12000000
+                      invoiceCount: 240
+                      averageTicket: 50000
+                      unitsPerTicket: 2.5
+                empty:
+                  summary: Illustrative response; not live data
+                  value:
+                    data:
+                      currency: COP
+                      hasData: false
+                      netSales: 0
+                      invoiceCount: 0
+                      averageTicket: null
+                      unitsPerTicket: null
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_tickets_hora_canal
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          netSales: SUM(agg_tickets_hora_canal.valor_neto)
+          invoiceCount: SUM(agg_tickets_hora_canal.numero_facturas)
+          averageTicket: netSales / invoiceCount
+          unitsPerTicket: SUM(agg_tickets_hora_canal.unidades) / invoiceCount
   /v1/kpis/store-ranking:
     get:
       operationId: getStoreRanking
-      description: "Sort descending, then storeId ascending. Missing or invalid area yields null salesPerM2, sorted last."
+      description: Aggregate agg_tickets_hora_canal by tienda_sk after applying date/store/channel filters.
+        Return observed sales stores; map storeId to cod_tienda. Sort descending by sortBy, then storeId
+        ascending; null salesPerM2 last. Divide netSales by positive area_venta_m2; null for missing/nonpositive
+        area. For a full calendar month and no channel filter, join the single corresponding fact_metas
+        row after sales aggregation; missing target or invalid negative target yields null, zero target
+        gives null achievement. Other periods and channel-specific selections return salesTarget=null
+        and achievementPercent=null, because no channel-specific target exists. Preserve achievement above
+        100. Use sales-targets for stores with a target but no sales. Validate geographic codes and coordinates;
+        invalid coordinate pair yields both null. Apply limit after sorting.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/channelId'
-        - $ref: '#/components/parameters/sortBy'
-        - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/channelId'
+      - $ref: '#/components/parameters/sortBy'
+      - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: Successful query
@@ -52,22 +129,80 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/StoreRanking'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/StoreRanking'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                    - storeId: '3'
+                      storeName: Bucaramanga
+                      departmentId: '68'
+                      departmentName: Santander
+                      municipalityId: '68001'
+                      municipalityName: Bucaramanga
+                      latitude: 7.1193
+                      longitude: -73.1227
+                      zoneId: DEMO2
+                      storeFormat: Standard
+                      netSales: 10000000
+                      invoiceCount: 200
+                      unitsSold: 480
+                      salesAreaM2: null
+                      salesPerM2: null
+                      salesTarget: 10000000
+                      achievementPercent: 100
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_tickets_hora_canal
+        - dw.fact_metas
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          netSales: SUM(agg_tickets_hora_canal.valor_neto)
+          invoiceCount: SUM(agg_tickets_hora_canal.numero_facturas)
+          unitsSold: SUM(agg_tickets_hora_canal.unidades)
+          salesAreaM2: dim_tienda.area_venta_m2
+          salesPerM2: netSales / salesAreaM2 if positive
+          salesTarget: fact_metas.meta_venta (full month, all channels)
+          achievementPercent: 100 * netSales / salesTarget if positive
+          storeId: dim_tienda.cod_tienda
+          latitude: dim_tienda.latitud
+          longitude: dim_tienda.longitud
   /v1/kpis/sales-mix:
     get:
       operationId: getSalesMix
-      description: "Return channel sales and payment totals independently, each descending. Reject channelId."
+      description: Sum agg_ventas_dia.valor_neto by canal_sk and validated department code, applying all
+        filters. Each channel netSales equals the sum of its byDepartment, including unknown department
+        when needed. Independently sum agg_pagos_dia_canal.valor by medio_pago_sk using the same filters,
+        including channelId. Do not join sales rows to payment rows. Do not substitute agg_pagos_dia for
+        a channel-filtered query. Payment totals need not equal sales totals. Sort channels and payment
+        methods descending by amount, tie by ID; departments by code, null last. Both lists are arrays,
+        empty for verified empty selection; paymentDataStatus=available. Return 503 for unavailable required
+        data.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/channelId'
       responses:
         '200':
           description: Successful query
@@ -75,21 +210,73 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/SalesMix'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/SalesMix'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                      byChannel:
+                      - channelId: TIE
+                        channelName: Tienda física
+                        netSales: 12000000
+                        byDepartment:
+                        - departmentId: '15'
+                          departmentName: Boyacá
+                          netSales: 7000000
+                        - departmentId: '68'
+                          departmentName: Santander
+                          netSales: 5000000
+                      paymentDataStatus: available
+                      byPaymentMethod:
+                      - paymentMethodId: EFE
+                        paymentMethodName: Efectivo
+                        paidAmount: 8000000
+                      - paymentMethodId: TDB
+                        paymentMethodName: Tarjeta débito
+                        paidAmount: 4000000
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_ventas_dia
+        - dw.agg_pagos_dia_canal
+        - dw.dim_medio_pago
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          byChannel: SUM(agg_ventas_dia.valor_neto) grouped by dim_canal.cod_canal
+          byDepartment: SUM(agg_ventas_dia.valor_neto) grouped by channel and validated department prefix
+          byPaymentMethod: SUM(agg_pagos_dia_canal.valor) grouped by dim_medio_pago.cod_medio_pago
   /v1/kpis/sales-targets:
     get:
       operationId: getSalesTargets
-      description: "Missing target is null. Missing or zero target yields null achievement. Preserve percentages above 100."
+      description: 'Full calendar month, all channels. Sum agg_ventas_dia.valor_neto per store for dates
+        in month. Separately select fact_metas by first day of month (join dim_fecha.fecha; do not assume
+        key encoding beyond documented first-day grain). Join the two per-store results without multiplying
+        targets. Include stores with targets but no sales (zero sales for verified complete coverage)
+        and stores with sales but no target. Missing or negative target=null; zero target yields null
+        achievement. Otherwise achievementPercent=100*netSales/salesTarget. Preserve values above 100.
+        No channel filter: target is for the whole store. Order by netSales descending then storeId ascending.'
       parameters:
-        - $ref: '#/components/parameters/month'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/month'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
       responses:
         '200':
           description: Successful query
@@ -97,24 +284,66 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/SalesTargets'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/SalesTargets'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                    - storeId: '2'
+                      storeName: Duitama
+                      departmentId: '15'
+                      departmentName: Boyacá
+                      month: 2026-06
+                      netSales: 5000000
+                      salesTarget: 4000000
+                      achievementPercent: 125
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.fact_metas
+        - dw.agg_ventas_dia
+        - dw.dim_fecha
+        - dw.dim_tienda
+        mapping:
+          month: dim_fecha.fecha first calendar day
+          salesTarget: fact_metas.meta_venta
+          netSales: SUM(agg_ventas_dia.valor_neto) per store/month
+          achievementPercent: 100 * netSales / salesTarget if positive
   /v1/kpis/sales-map:
     get:
       operationId: getSalesMap
-      description: "Preserve geography codes as strings including leading zeros."
+      description: Aggregate agg_ventas_dia.valor_neto with all filters, by municipality (default), department
+        or zone. Municipality uses validated cod_municipio_dane, department its first two digits, zone
+        cod_zona. A group without valid geography ID is omitted from items and its sales included in unmappedNetSales.
+        For each group choose a representative valid coordinate pair from an observed store with the lowest
+        cod_tienda in that group; coordinates represent a store location, not a geographic centroid. If
+        no valid pair exists return both null and coordinateSource=unavailable. Return department fields
+        for municipality/department and for zones only when all contributing stores have the same valid
+        department; otherwise null. Sort descending by netSales, tie by geographyId. Do not invent codes
+        or coordinates. For verified empty selection return items=[] and unmappedNetSales=0.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/channelId'
-        - $ref: '#/components/parameters/groupBy'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/channelId'
+      - $ref: '#/components/parameters/groupBy'
       responses:
         '200':
           description: Successful query
@@ -122,24 +351,71 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/SalesMap'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/SalesMap'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                      groupBy: municipality
+                      items:
+                      - geographyId: '15001'
+                        geographyName: Tunja
+                        departmentId: '15'
+                        departmentName: Boyacá
+                        latitude: 5.5353
+                        longitude: -73.3678
+                        netSales: 8000000
+                        coordinateSource: representativeStore
+                      unmappedNetSales: 0
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_ventas_dia
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          netSales: SUM(agg_ventas_dia.valor_neto) per selected geography
+          geographyId: dim_tienda.cod_municipio_dane / validated department prefix / cod_zona
+          geographyName: dim_tienda.municipio / departamento / zona
+          latitude: representative dim_tienda.latitud
+          longitude: representative dim_tienda.longitud
+          unmappedNetSales: SUM of sales omitted for invalid geography ID
   /v1/kpis/products:
     get:
       operationId: getProducts
-      description: "Compute private label share before limit. A zero denominator yields null."
+      description: Use agg_ventas_dia.valor_neto grouped by categoria for topCategories. Independently
+        use agg_marcas_dia.valor_neto grouped by marca for topBrands; sum across both es_marca_propia
+        values for each brand. Apply identical date/store/channel filters to both queries. Calculate privateLabelSharePercent=100*SUM(valor_neto
+        where es_marca_propia=true)/SUM(valor_neto over all brand rows) before limit; numerator zero if
+        no matching private-label rows; denominator zero yields null. Never join dim_producto by category
+        or brand to allocate sales. Do not clamp net-sales ratios if returns cause values outside 0–100.
+        Sort both lists descending by netSales, tie by name. Apply limit separately after aggregation
+        and share calculation. brandDataStatus and privateLabelDataStatus=available for verified loaded
+        data; return 503 if required source unavailable. Empty selection gives empty lists and null share.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/channelId'
-        - $ref: '#/components/parameters/limit'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/channelId'
+      - $ref: '#/components/parameters/limit'
       responses:
         '200':
           description: Successful query
@@ -147,24 +423,73 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/Products'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/Products'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                      topCategories:
+                      - name: Alimentos
+                        netSales: 16250000
+                      - name: Aseo
+                        netSales: 6750000
+                      brandDataStatus: available
+                      topBrands:
+                      - name: Campo Claro
+                        netSales: 9850000
+                      - name: Brisa
+                        netSales: 6750000
+                      - name: Ceiba
+                        netSales: 6400000
+                      privateLabelDataStatus: available
+                      privateLabelSharePercent: 27.8260869565
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_ventas_dia
+        - dw.agg_marcas_dia
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          topCategories: SUM(agg_ventas_dia.valor_neto) grouped by categoria
+          topBrands: SUM(agg_marcas_dia.valor_neto) grouped by marca
+          privateLabelSharePercent: 100 * SUM(agg_marcas_dia.valor_neto WHERE es_marca_propia) / SUM(agg_marcas_dia.valor_neto),
+            before limit
   /v1/kpis/sales-by-time:
     get:
       operationId: getSalesByTime
-      description: "Group by local weekday, hour and day type. Keep types separate when omitted. Reject channelId."
+      description: Use agg_tickets_hora_canal.valor_neto grouped by store, local ISO weekday (Monday=1,
+        derived from dim_fecha.fecha), hora_sk and dim_fecha.es_festivo. Apply all date/store/channel
+        filters, optional storeId via cod_tienda and dayType. regular means non-holiday including weekends.
+        Keep regular and holiday separate when dayType omitted. Return observed groups sorted by storeId,
+        weekday, hour and dayType; do not synthesize missing cells. Values are totals over the selected
+        dates (not averages per weekday occurrence). The frontend derives peak cells from the returned
+        values.
       parameters:
-        - $ref: '#/components/parameters/startDate'
-        - $ref: '#/components/parameters/endDate'
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/storeId'
-        - $ref: '#/components/parameters/dayType'
+      - $ref: '#/components/parameters/startDate'
+      - $ref: '#/components/parameters/endDate'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/storeId'
+      - $ref: '#/components/parameters/dayType'
+      - $ref: '#/components/parameters/channelId'
       responses:
         '200':
           description: Successful query
@@ -172,22 +497,76 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/SalesByTime'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/SalesByTime'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                    - storeId: '1'
+                      storeName: Tunja
+                      departmentId: '15'
+                      departmentName: Boyacá
+                      dayOfWeek: 1
+                      hour: 10
+                      dayType: holiday
+                      netSales: 1600000
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.agg_tickets_hora_canal
+        - dw.dim_hora
+        - dw.dim_fecha
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          storeId: dim_tienda.cod_tienda
+          dayOfWeek: EXTRACT(ISODOW FROM dim_fecha.fecha)
+          hour: agg_tickets_hora_canal.hora_sk
+          dayType: dim_fecha.es_festivo
+          netSales: SUM(agg_tickets_hora_canal.valor_neto)
   /v1/stores/open-status:
     get:
       operationId: getOpenStatus
-      description: "Use the applicable schedule in Colombia, including overnight shifts. Opening inclusive, closing exclusive."
+      description: >-
+        Independent of the sales period and channel; only store/geography/format filters and asOf apply.
+        Channels are a global catalog, not a store-level association; reject channelId for this endpoint.
+        Convert asOf (default current instant) to America/Bogota. Only the current Colombian calendar
+        date is supported; reject other dates with 400 (UNSUPPORTED_DATE). A same-day time override
+        evaluates the currently loaded weekly snapshot, not historical operational state.
+        The loader must select only the currently valid source schedule per store and weekday from
+        retail.horario_tienda and publish it to dw.dim_tienda_horario. The API reads dw only, not OLTP.
+        Apply the weekday schedule equally on holidays and non-holidays; no holiday-specific hours exist.
+        Evaluate previous-day overnight intervals from the loaded weekly snapshot where applicable;
+        this is not a reconstruction of historical schedules. Opening is inclusive and closing exclusive.
+        es_24h=true indicates a full local day. Equal opening and closing times without es_24h are
+        ambiguous unless source semantics establish their meaning. Apply store opening/closure dates
+        and operational status according to verified source semantics. Return unknown for an individual
+        store when applicable hours or status cannot be established from otherwise available data.
+        Return applicable hours as local HH:mm (null where unknown). Sort by storeName then storeId;
+        no sales are required for inclusion. Return 503 if the current schedule snapshot is not loaded
+        or its currency cannot be established. Historical/future date support requires a temporal
+        serving model and is outside this version.
       parameters:
-        - $ref: '#/components/parameters/departmentId'
-        - $ref: '#/components/parameters/zoneId'
-        - $ref: '#/components/parameters/storeFormat'
-        - $ref: '#/components/parameters/storeId'
-        - $ref: '#/components/parameters/asOf'
+      - $ref: '#/components/parameters/departmentId'
+      - $ref: '#/components/parameters/zoneId'
+      - $ref: '#/components/parameters/storeFormat'
+      - $ref: '#/components/parameters/storeId'
+      - $ref: '#/components/parameters/asOf'
       responses:
         '200':
           description: Successful query
@@ -195,16 +574,61 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/OpenStatus'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/OpenStatus'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                      asOf: '2026-12-01T10:00:00-05:00'
+                      stores:
+                      - storeId: '1'
+                        storeName: Tunja
+                        departmentId: '15'
+                        departmentName: Boyacá
+                        zoneId: DEMO1
+                        storeFormat: Standard
+                        status: unknown
+                        opensAt: null
+                        closesAt: null
+                        isOpen24Hours: null
+                        scheduleSource: unknown
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Stores
+      x-serving-model:
+        status: current-weekly-snapshot-supported; loader-and-runtime-verification-pending
+        tables:
+        - dw.dim_tienda
+        - dw.dim_tienda_horario
+        pending:
+        - Verify that the loader selects only the currently valid schedule per store and weekday and refreshes it as validity changes.
+        - Confirm weekday encoding, operational status values and freshness evidence before enabling the endpoint.
+        - Historical schedules remain in the source and are outside this API version.
+        mapping:
+          status: dim_tienda.estado, fecha_apertura, fecha_cierre plus current weekly dim_tienda_horario snapshot
+          opensAt: applicable schedule opening time
+          closesAt: applicable schedule closing time
+          isOpen24Hours: applicable schedule full-day flag
   /v1/kpis/filter-options:
     get:
       operationId: getFilterOptions
-      description: "Return stable codes and labels. All is represented by omitting the filter."
+      description: Return unique stable codes and labels from dim_tienda and dim_canal, sorted by display
+        name then ID. storeFormat ID equals stored formato. Derive department ID from validated five-digit
+        DANE municipality code; omit invalid codes. Return full source catalog, not only stores with sales.
+        Channels are a global catalog; do not infer store-channel associations. No synthetic all value. Conflicting labels for a single code must be resolved by data-quality
+        rules, not duplicated in options.
       responses:
         '200':
           description: Successful query
@@ -212,103 +636,761 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required:
+                - data
                 properties:
-                  data: {$ref: '#/components/schemas/FilterOptions'}
-        '400': {$ref: '#/components/responses/InvalidRequest'}
-        '429': {$ref: '#/components/responses/RateLimited'}
-        '500': {$ref: '#/components/responses/ServiceError'}
+                  data:
+                    $ref: '#/components/schemas/FilterOptions'
+              examples:
+                illustrative:
+                  summary: Illustrative demo payload; not a live query or necessarily a complete dataset
+                  value:
+                    data:
+                      zones:
+                      - id: DEMO1
+                        name: Central
+                      departments:
+                      - id: '15'
+                        name: Boyacá
+                      - id: '68'
+                        name: Santander
+                      storeFormats:
+                      - id: Standard
+                        name: Standard
+                      channels:
+                      - id: TIE
+                        name: Tienda física
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServiceError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      tags:
+      - Sales KPIs
+      x-serving-model:
+        status: supported-by-ddl; data verification pending
+        tables:
+        - dw.dim_tienda
+        - dw.dim_canal
+        mapping:
+          zones: dim_tienda.cod_zona, zona
+          departments: validated DANE prefix, dim_tienda.departamento
+          storeFormats: dim_tienda.formato
+          channels: dim_canal.cod_canal, nombre
 components:
   parameters:
     startDate:
       name: startDate
       in: query
       required: true
-      schema: {"type":"string","format":"date"}
+      schema:
+        type: string
+        format: date
+      description: Inclusive local start date (YYYY-MM-DD).
     endDate:
       name: endDate
       in: query
       required: true
-      schema: {"type":"string","format":"date"}
+      schema:
+        type: string
+        format: date
+      description: Inclusive local end date (YYYY-MM-DD).
     departmentId:
       name: departmentId
       in: query
       required: false
-      schema: {"type":"string","pattern":"^[0-9]{2}$"}
+      schema:
+        type: string
+        pattern: ^[0-9]{2}$
+      description: Two-digit department code derived from a verified five-digit DANE municipality code.
+        Preserve leading zero; omit for all.
     zoneId:
       name: zoneId
       in: query
       required: false
-      schema: {"type":"string"}
+      schema:
+        type: string
+        minLength: 1
     storeFormat:
       name: storeFormat
       in: query
       required: false
-      schema: {"type":"string"}
+      schema:
+        type: string
+        minLength: 1
     channelId:
       name: channelId
       in: query
       required: false
-      schema: {"type":"string"}
+      schema:
+        type: string
+        minLength: 1
+      description: Business channel code dw.dim_canal.cod_canal. Omit for all channels. Applies to sales,
+        ticket, payment, product, geography and hourly queries; full-store monthly targets and operational
+        opening hours are independent of channel.
     sortBy:
       name: sortBy
       in: query
       required: false
-      schema: {"type":"string","enum":["netSales","salesPerM2"],"default":"netSales"}
+      schema:
+        type: string
+        enum:
+        - netSales
+        - salesPerM2
+        default: netSales
     limit:
       name: limit
       in: query
       required: false
-      schema: {"type":"integer","minimum":1}
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 1000
+      description: Optional maximum number of rows per ranked list; omit to return all. Apply after totals
+        and ratios.
     month:
       name: month
       in: query
       required: true
-      schema: {"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])$"}
+      schema:
+        type: string
+        pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+      description: Calendar month in America/Bogota (YYYY-MM); no channel-specific target exists in this
+        DDL.
     groupBy:
       name: groupBy
       in: query
-      required: true
-      schema: {"type":"string","enum":["department","municipality","zone"]}
+      required: false
+      schema:
+        type: string
+        enum:
+        - department
+        - municipality
+        - zone
+        default: municipality
     storeId:
       name: storeId
       in: query
       required: false
-      schema: {"type":"string"}
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 10
+      description: Stable business store code dim_tienda.cod_tienda, serialized as a string; not the surrogate
+        key.
     dayType:
       name: dayType
       in: query
       required: false
-      schema: {"type":"string"}
+      schema:
+        type: string
+        enum:
+        - regular
+        - holiday
+      description: regular = non-holiday (including weekends); holiday = Colombian public holiday according
+        to the local calendar. Omit to return both separately.
     asOf:
       name: asOf
       in: query
       required: false
-      schema: {"type":"string","format":"date-time"}
+      schema:
+        type: string
+        format: date-time
+      description: RFC 3339 instant with offset or Z; omit to use the current server instant. Only the current America/Bogota calendar date is supported; a time override evaluates the current weekly snapshot, not history.
   responses:
     InvalidRequest:
       description: Invalid query
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
     RateLimited:
       description: Too many requests
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
     ServiceError:
       description: Service failure
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/Error'}
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Temporary upstream failure or query budget exceeded; retry with backoff
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
-    SalesSummary: {"type":"object","required":["currency","hasData","netSales","invoiceCount","averageTicket","unitsPerTicket"],"properties":{"currency":{"type":"string","enum":["COP"]},"hasData":{"type":"boolean"},"netSales":{"type":"number"},"invoiceCount":{"type":"integer"},"averageTicket":{"type":"number","nullable":true},"unitsPerTicket":{"type":"number","nullable":true}}}
-    StoreRanking: {"type":"array","items":{"type":"object","required":["storeId","storeName","departmentId","departmentName","netSales","salesAreaM2","salesPerM2"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"departmentId":{"type":"string","pattern":"^[0-9]{2}$"},"departmentName":{"type":"string"},"netSales":{"type":"number"},"salesAreaM2":{"type":"number","nullable":true},"salesPerM2":{"type":"number","nullable":true}}}}
-    SalesMix: {"type":"object","required":["byChannel","byPaymentMethod"],"properties":{"byChannel":{"type":"array","items":{"type":"object","required":["channelId","channelName","netSales"],"properties":{"channelId":{"type":"string"},"channelName":{"type":"string"},"netSales":{"type":"number"}}}},"byPaymentMethod":{"type":"array","items":{"type":"object","required":["paymentMethodId","paymentMethodName","paidAmount"],"properties":{"paymentMethodId":{"type":"string"},"paymentMethodName":{"type":"string"},"paidAmount":{"type":"number"}}}}}}
-    SalesTargets: {"type":"array","items":{"type":"object","required":["storeId","storeName","month","netSales","salesTarget","achievementPercent"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"month":{"type":"string"},"netSales":{"type":"number"},"salesTarget":{"type":"number","nullable":true},"achievementPercent":{"type":"number","nullable":true}}}}
-    SalesMap: {"type":"object","required":["groupBy","items"],"properties":{"groupBy":{"type":"string"},"items":{"type":"array","items":{"type":"object","required":["geographyId","geographyName","netSales"],"properties":{"geographyId":{"type":"string"},"geographyName":{"type":"string"},"netSales":{"type":"number"}}}}}}
-    Products: {"type":"object","required":["topCategories","topBrands","privateLabelSharePercent"],"properties":{"topCategories":{"type":"array","items":{"type":"object","required":["name","netSales"],"properties":{"name":{"type":"string"},"netSales":{"type":"number"}}}},"topBrands":{"type":"array","items":{"type":"object","required":["name","netSales"],"properties":{"name":{"type":"string"},"netSales":{"type":"number"}}}},"privateLabelSharePercent":{"type":"number","nullable":true}}}
-    SalesByTime: {"type":"array","items":{"type":"object","required":["dayOfWeek","hour","dayType","netSales"],"properties":{"dayOfWeek":{"type":"integer","minimum":1,"maximum":7},"hour":{"type":"integer","minimum":0,"maximum":23},"dayType":{"type":"string"},"netSales":{"type":"number"}}}}
-    OpenStatus: {"type":"object","required":["asOf","stores"],"properties":{"asOf":{"type":"string","format":"date-time"},"stores":{"type":"array","items":{"type":"object","required":["storeId","storeName","status","opensAt","closesAt","isOpen24Hours"],"properties":{"storeId":{"type":"string"},"storeName":{"type":"string"},"status":{"type":"string","enum":["open","closed","unknown"]},"opensAt":{"type":"string","nullable":true},"closesAt":{"type":"string","nullable":true},"isOpen24Hours":{"type":"boolean"}}}}}}
-    FilterOptions: {"type":"object","required":["zones","departments","storeFormats","channels"],"properties":{"zones":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"departments":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"storeFormats":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}},"channels":{"type":"array","items":{"type":"object","required":["id","name"],"properties":{"id":{"type":"string"},"name":{"type":"string"}}}}}}
-    Error: {"type":"object","required":["error"],"properties":{"error":{"type":"object","required":["code","message"],"properties":{"code":{"type":"string"},"message":{"type":"string"}}}}}
+    SalesSummary:
+      type: object
+      required:
+      - currency
+      - hasData
+      - netSales
+      - invoiceCount
+      - averageTicket
+      - unitsPerTicket
+      properties:
+        currency:
+          type: string
+          enum:
+          - COP
+        hasData:
+          type: boolean
+        netSales:
+          type: number
+        invoiceCount:
+          type: integer
+          minimum: 0
+          description: Sum of verified non-overlapping invoice counts from agg_tickets_hora_canal.
+        averageTicket:
+          type: number
+          nullable: true
+          description: netSales / invoiceCount; null if count is unavailable or zero.
+        unitsPerTicket:
+          type: number
+          nullable: true
+          description: Total units / invoiceCount; null if count is unavailable or zero.
+    StoreRanking:
+      type: array
+      items:
+        $ref: '#/components/schemas/StoreRankingItem'
+    SalesMix:
+      type: object
+      required:
+      - byChannel
+      - paymentDataStatus
+      - byPaymentMethod
+      properties:
+        byChannel:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelSales'
+        paymentDataStatus:
+          type: string
+          enum:
+          - available
+        byPaymentMethod:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaymentSales'
+    SalesTargets:
+      type: array
+      items:
+        type: object
+        required:
+        - storeId
+        - storeName
+        - departmentId
+        - departmentName
+        - month
+        - netSales
+        - salesTarget
+        - achievementPercent
+        properties:
+          storeId:
+            type: string
+            minLength: 1
+          storeName:
+            type: string
+            minLength: 1
+          departmentId:
+            type: string
+            pattern: ^[0-9]{2}$
+            nullable: true
+          departmentName:
+            type: string
+            minLength: 1
+            nullable: true
+          month:
+            type: string
+            pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+          netSales:
+            type: number
+          salesTarget:
+            type: number
+            minimum: 0
+            nullable: true
+          achievementPercent:
+            type: number
+            nullable: true
+    SalesMap:
+      type: object
+      required:
+      - groupBy
+      - items
+      - unmappedNetSales
+      properties:
+        groupBy:
+          type: string
+          enum:
+          - department
+          - municipality
+          - zone
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MapItem'
+        unmappedNetSales:
+          type: number
+          description: Net sales excluded from items because group ID is not identifiable; may be negative.
+    Products:
+      type: object
+      required:
+      - topCategories
+      - topBrands
+      - privateLabelSharePercent
+      - brandDataStatus
+      - privateLabelDataStatus
+      properties:
+        topCategories:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - netSales
+            properties:
+              name:
+                type: string
+              netSales:
+                type: number
+        topBrands:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - netSales
+            properties:
+              name:
+                type: string
+              netSales:
+                type: number
+        privateLabelSharePercent:
+          type: number
+          nullable: true
+          description: 100 * private-label net sales / all net sales before limit; null if denominator
+            zero. Do not clamp net-sales ratios when returns are present.
+        brandDataStatus:
+          type: string
+          enum:
+          - available
+        privateLabelDataStatus:
+          type: string
+          enum:
+          - available
+    SalesByTime:
+      type: array
+      items:
+        type: object
+        required:
+        - storeId
+        - storeName
+        - departmentId
+        - departmentName
+        - dayOfWeek
+        - hour
+        - dayType
+        - netSales
+        properties:
+          storeId:
+            type: string
+            minLength: 1
+          storeName:
+            type: string
+            minLength: 1
+          departmentId:
+            type: string
+            pattern: ^[0-9]{2}$
+            nullable: true
+          departmentName:
+            type: string
+            minLength: 1
+            nullable: true
+          dayOfWeek:
+            type: integer
+            minimum: 1
+            maximum: 7
+          hour:
+            type: integer
+            minimum: 0
+            maximum: 23
+          dayType:
+            type: string
+            enum:
+            - regular
+            - holiday
+          netSales:
+            type: number
+    OpenStatus:
+      type: object
+      required:
+      - asOf
+      - stores
+      properties:
+        asOf:
+          type: string
+          format: date-time
+        stores:
+          type: array
+          items:
+            type: object
+            required:
+            - storeId
+            - storeName
+            - departmentId
+            - departmentName
+            - zoneId
+            - storeFormat
+            - status
+            - opensAt
+            - closesAt
+            - isOpen24Hours
+            - scheduleSource
+            properties:
+              storeId:
+                type: string
+                minLength: 1
+              storeName:
+                type: string
+                minLength: 1
+              departmentId:
+                type: string
+                pattern: ^[0-9]{2}$
+                nullable: true
+              departmentName:
+                type: string
+                minLength: 1
+                nullable: true
+              zoneId:
+                type: string
+                minLength: 1
+                nullable: true
+              storeFormat:
+                type: string
+                minLength: 1
+                nullable: true
+              status:
+                type: string
+                enum:
+                - open
+                - closed
+                - unknown
+              opensAt:
+                type: string
+                nullable: true
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+              closesAt:
+                type: string
+                nullable: true
+                pattern: ^([01][0-9]|2[0-3]):[0-5][0-9]$
+              isOpen24Hours:
+                type: boolean
+                nullable: true
+              scheduleSource:
+                type: string
+                enum:
+                - weekly
+                - unknown
+                description: weekly identifies the currently loaded weekly schedule snapshot; unknown when no applicable schedule can be established.
+    FilterOptions:
+      type: object
+      required:
+      - zones
+      - departments
+      - storeFormats
+      - channels
+      properties:
+        zones:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+        departments:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+                pattern: ^[0-9]{2}$
+              name:
+                type: string
+        storeFormats:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+        channels:
+          type: array
+          items:
+            type: object
+            required:
+            - id
+            - name
+            properties:
+              id:
+                type: string
+              name:
+                type: string
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+    StoreRankingItem:
+      type: object
+      required:
+      - storeId
+      - storeName
+      - departmentId
+      - departmentName
+      - municipalityId
+      - municipalityName
+      - latitude
+      - longitude
+      - zoneId
+      - storeFormat
+      - netSales
+      - invoiceCount
+      - unitsSold
+      - salesAreaM2
+      - salesPerM2
+      - salesTarget
+      - achievementPercent
+      properties:
+        storeId:
+          type: string
+          minLength: 1
+        storeName:
+          type: string
+          minLength: 1
+        departmentId:
+          type: string
+          pattern: ^[0-9]{2}$
+          nullable: true
+        departmentName:
+          type: string
+          minLength: 1
+          nullable: true
+        municipalityId:
+          type: string
+          pattern: ^[0-9]{5}$
+          nullable: true
+        municipalityName:
+          type: string
+          minLength: 1
+          nullable: true
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        zoneId:
+          type: string
+          minLength: 1
+          nullable: true
+        storeFormat:
+          type: string
+          minLength: 1
+          nullable: true
+        netSales:
+          type: number
+        invoiceCount:
+          type: integer
+          minimum: 0
+          description: Sum of verified non-overlapping invoice counts from agg_tickets_hora_canal.
+        unitsSold:
+          type: number
+        salesAreaM2:
+          type: number
+          minimum: 0
+          nullable: true
+        salesPerM2:
+          type: number
+          nullable: true
+        salesTarget:
+          type: number
+          minimum: 0
+          nullable: true
+        achievementPercent:
+          type: number
+          nullable: true
+    DepartmentSales:
+      type: object
+      required:
+      - departmentId
+      - departmentName
+      - netSales
+      properties:
+        departmentId:
+          type: string
+          pattern: ^[0-9]{2}$
+          nullable: true
+        departmentName:
+          type: string
+          minLength: 1
+          nullable: true
+        netSales:
+          type: number
+    ChannelSales:
+      type: object
+      required:
+      - channelId
+      - channelName
+      - netSales
+      - byDepartment
+      properties:
+        channelId:
+          type: string
+          minLength: 1
+        channelName:
+          type: string
+          minLength: 1
+        netSales:
+          type: number
+        byDepartment:
+          type: array
+          items:
+            $ref: '#/components/schemas/DepartmentSales'
+    PaymentSales:
+      type: object
+      required:
+      - paymentMethodId
+      - paymentMethodName
+      - paidAmount
+      properties:
+        paymentMethodId:
+          type: string
+          minLength: 1
+        paymentMethodName:
+          type: string
+          minLength: 1
+        paidAmount:
+          type: number
+    MapItem:
+      type: object
+      required:
+      - geographyId
+      - geographyName
+      - departmentId
+      - departmentName
+      - latitude
+      - longitude
+      - netSales
+      - coordinateSource
+      properties:
+        geographyId:
+          type: string
+          minLength: 1
+        geographyName:
+          type: string
+          minLength: 1
+        departmentId:
+          type: string
+          pattern: ^[0-9]{2}$
+          nullable: true
+        departmentName:
+          type: string
+          minLength: 1
+          nullable: true
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+        netSales:
+          type: number
+        coordinateSource:
+          type: string
+          enum:
+          - representativeStore
+          - unavailable
+x-serving-model:
+  schema: dw
+  source: 001_esquema_dw.sql
+  status: endpoints aligned with supplied DDL; loader and runtime verification pending
+  idMapping:
+    storeId: dim_tienda.cod_tienda (not tienda_sk)
+    channelId: dim_canal.cod_canal
+    paymentMethodId: dim_medio_pago.cod_medio_pago
+    zoneId: dim_tienda.cod_zona
+    storeFormat: dim_tienda.formato
+    municipalityId: dim_tienda.cod_municipio_dane, validated five-digit string against normalized DIVIPOLA
+      pipeline output
+    departmentId: first two digits of validated municipality DANE code; preserve leading zeros
+  preconditions:
+  - Confirm the final DDL has been applied and the required tables loaded; distinguish verified covered
+    periods with no activity from missing loads using pipeline readiness/coverage evidence (not defined
+    in this DDL).
+  - Confirm Gold ETL counts each eligible invoice once across date/store/hour/channel partitions, defines
+    eligible sales and consistent net sales/units, and reconciles category, brand, ticket and payment
+    aggregates. Do not join category rows to tickets or payments.
+  - Confirm valid DANE codes (five digits), operational store status values, schedule weekday convention
+    and local hour semantics with the data producer. Confirm store-level coordinates and monthly target
+    definitions.
+  - Verify current weekly schedule selection, refresh and freshness evidence in the serving loader; no historical schedule queries in this version.
+  - Confirm the Terraform API module, region, actual frontend origin, Neon read-only role and permissions
+    before deployment.
+x-infrastructure-status: Technical OpenAPI contract; not a deployable API Gateway integration template.
+  Terraform must supply actual integrations, permissions, CORS, throttling and logging. No endpoint URL
+  or ARN is fabricated.
+security: []
+x-frontend-integration:
+  status: adapter required; no frontend files modified
+  month: Convert YYYY-MM to inclusive startDate/endDate for sales routes; use month for sales-targets.
+    Omit all filters; translate demo values to filter-options catalog codes.
+  ranking: Map storeId -> id, storeName -> name, departmentName -> department, municipalityName -> municipality,
+    netSales -> sales, salesTarget -> target; preserve string IDs throughout.
+  salesMix: Use byChannel and nested byDepartment directly or adapt component; use paidAmount for payments.
+    Do not reconstruct store-level or channel-level payment estimates.
+  products: Render topCategories, topBrands and privateLabelSharePercent; do not reconstruct demo product
+    rows.
+  time: Use storeId strings and grouped netSales; do not generate fake sales cells.
+  map: Use geography groups and coordinateSource; label representative store locations, show unmappedNetSales
+    separately.
+  openStatus: Use API status and asOf instead of demo schedules. The sales period and channel filters do
+    not apply; omit asOf for current status or supply a same-day time override. No historical or holiday-specific hours.
