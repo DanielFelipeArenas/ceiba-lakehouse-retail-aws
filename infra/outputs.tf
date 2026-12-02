@@ -17,3 +17,7 @@ output "secret_neon_origen_arn" {
 output "secret_neon_dw_arn" {
   value = module.security.secret_neon_dw_arn
 }
+
+output "api_url" {
+  value = module.api_gateway.api_url
+}

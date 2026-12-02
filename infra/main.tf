@@ -47,3 +47,9 @@ module "orchestration" {
   proyecto     = var.proyecto
   sfn_role_arn = module.security.sfn_role_arn
 }
+
+module "api_gateway" {
+  source       = "./modules/api_gateway"
+  proyecto     = var.proyecto
+  api_role_arn = module.security.api_role_arn
+}
