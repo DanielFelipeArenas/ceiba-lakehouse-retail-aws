@@ -13,6 +13,7 @@ TABLES = (
     "dim_fecha", "dim_hora", "dim_canal", "dim_medio_pago", "dim_tienda",
     "dim_tienda_horario", "dim_producto", "dim_cliente", "fact_metas",
     "agg_ventas_dia", "agg_ventas_hora", "agg_pagos_dia",
+    "agg_marcas_dia", "agg_tickets_hora_canal", "agg_pagos_dia_canal",
 )
 
 

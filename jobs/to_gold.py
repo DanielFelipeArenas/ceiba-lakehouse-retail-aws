@@ -132,6 +132,17 @@ def main():
     model("agg_pagos_dia", """select fecha_sk,tienda_sk,medio_pago_sk,sum(valor) valor,count(*) numero_pagos
           from fact_pagos where not es_anulada group by 1,2,3""", "fecha_sk tienda_sk medio_pago_sk")
 
+    model("agg_marcas_dia", """select fecha_sk,tienda_sk,canal_sk,marca,es_marca_propia,
+          sum(valor_neto) valor_neto from fact_ventas join dim_producto using(producto_sk)
+          where not es_anulada group by 1,2,3,4,5""", "fecha_sk tienda_sk canal_sk marca es_marca_propia")
+    model("agg_tickets_hora_canal", """select fecha_sk,hora_sk,tienda_sk,canal_sk,
+          sum(valor_neto) valor_neto,sum(cantidad) unidades,count(distinct factura_id) numero_facturas
+          from fact_ventas where not es_anulada group by 1,2,3,4""",
+          "fecha_sk hora_sk tienda_sk canal_sk")
+    model("agg_pagos_dia_canal", """select fecha_sk,tienda_sk,canal_sk,medio_pago_sk,
+          sum(valor) valor,count(*) numero_pagos from fact_pagos where not es_anulada group by 1,2,3,4""",
+          "fecha_sk tienda_sk canal_sk medio_pago_sk")
+
     for name, frame in outputs.items():
         required = [c for c in frame.columns if c.endswith("_sk")]
         required += {"fact_ventas": ["cantidad","valor_bruto","descuento","iva","valor_neto"],
