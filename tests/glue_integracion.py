@@ -3,7 +3,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import SparkSession
+from pyspark.sql import functions as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from jobs import to_gold, to_silver
@@ -55,7 +56,6 @@ def run(root):
         rows = spark.read.parquet(f"{gold}/{table}").collect()
         assert len(rows) == 1 and rows[0][measure] == 20, table
     assert spark.read.parquet(f"{gold}/fact_metas").first().fecha_sk == 20260701
-    print("OK Bronze Iceberg -> Silver -> Gold: venta, pago, metas y agregados")
 
 
 if __name__ == "__main__":
