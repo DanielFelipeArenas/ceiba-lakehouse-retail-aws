@@ -47,3 +47,13 @@ module "orchestration" {
   proyecto     = var.proyecto
   sfn_role_arn = module.security.sfn_role_arn
 }
+
+module "etl" {
+  source           = "./modules/etl"
+  proyecto         = var.proyecto
+  bucket_name      = aws_s3_bucket.ceibaproject.bucket
+  glue_role_arn    = module.security.glue_role_arn
+  artifact_prefix  = var.etl_artifact_prefix
+  hmac_secret_name = "${var.proyecto}/hmac-documento"
+  dw_secret_name   = "${var.proyecto}/neon-dw"
+}
