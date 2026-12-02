@@ -1,0 +1,101 @@
+# Python bytecode and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+
+# Python build artifacts and caches
+build/
+dist/
+downloads/
+egg-info/
+.eggs/
+*.egg
+wheels/
+share/python-wheels/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/
+*.ipynb.tmp
+
+# Local environment files, credentials, and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+.aws/
+
+# Terraform local state and variables
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+.terraform/
+
+# Local data directories; keep documentation and source fixtures trackable
+/data/
+/datasets/
+/local-data/
+*.dump
+*.pgdump
+*.backup
+*.bak
+*.sql.gz
+*.sqlite
+*.sqlite3
+
+# Logs and runtime files
+*.log
+logs/
+log/
+.sparkStaging/
+metastore_db/
+derby.log
+
+# Frontend dependencies and build output
+node_modules/
+.next/
+
+# Generated build and output directories
+*.zip
+out/
+output/
+outputs/
+target/
+site/
+
+# Local Docker overrides
+.docker/
+docker-compose.override.yml
+compose.override.yaml
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini

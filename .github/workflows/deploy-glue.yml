@@ -1,0 +1,71 @@
+
+name: Ceiba - Deploy Glue
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: ceiba-glue-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Publish versioned Glue artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ARTIFACT_BUCKET: ${{ vars.CEIBA_ARTIFACT_BUCKET }}
+      RELEASE_SHA: ${{ github.sha }}
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate deployment configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$AWS_REGION"
+          test -n "$ARTIFACT_BUCKET"
+          test -n "$AWS_ROLE_ARN"
+
+      - name: Authenticate with AWS
+        uses: aws-actions/configure-aws-credentials@v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Publish Glue scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEST="s3://${ARTIFACT_BUCKET}/artifacts/glue/releases/${RELEASE_SHA}"
+
+          aws s3 cp glue/extract_neon.py \
+            "${DEST}/extract_neon.py" --only-show-errors
+
+          aws s3 cp glue/to_bronze.py \
+            "${DEST}/to_bronze.py" --only-show-errors
+
+          aws s3 cp config/ingestion_sources.json \
+            "${DEST}/ingestion_sources.json" --only-show-errors
+
+          python3 scripts/empaquetar_src.py
+          for script in to_silver to_gold load_serving; do
+            aws s3 cp "jobs/${script}.py" "${DEST}/${script}.py" --only-show-errors
+          done
+          aws s3 cp build/src.zip "${DEST}/src.zip" --only-show-errors
+
+          echo "Release: ${RELEASE_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Location: ${DEST}" >> "$GITHUB_STEP_SUMMARY"

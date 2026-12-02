@@ -1,0 +1,529 @@
+{
+  "version": 2,
+  "tables": {
+    "caja": {
+      "columns": [
+        "cod_tienda",
+        "num_caja",
+        "tipo",
+        "serial_equipo",
+        "activa"
+      ],
+      "hash_types": {
+        "num_caja": "number",
+        "activa": "boolean"
+      }
+    },
+    "canal_venta": {
+      "columns": [
+        "cod_canal",
+        "nombre",
+        "es_digital"
+      ],
+      "hash_types": {
+        "es_digital": "boolean"
+      }
+    },
+    "categoria": {
+      "columns": [
+        "cod_categoria",
+        "nombre",
+        "cod_categoria_padre",
+        "nivel"
+      ],
+      "hash_types": {
+        "nivel": "number"
+      }
+    },
+    "cliente": {
+      "columns": [
+        "tipo_documento",
+        "numero_documento",
+        "nombres",
+        "apellidos",
+        "razon_social",
+        "email",
+        "celular",
+        "fecha_nacimiento",
+        "genero",
+        "cod_municipio_dane",
+        "autoriza_datos",
+        "fecha_registro",
+        "updated_at"
+      ],
+      "hash_types": {
+        "fecha_nacimiento": "date",
+        "autoriza_datos": "boolean",
+        "fecha_registro": "timestamp",
+        "updated_at": "timestamp"
+      }
+    },
+    "detalle_factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "linea",
+        "sku",
+        "cantidad",
+        "precio_unitario",
+        "descuento_linea",
+        "iva_linea",
+        "total_linea"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "linea": "number",
+        "cantidad": "number",
+        "precio_unitario": "number",
+        "descuento_linea": "number",
+        "iva_linea": "number",
+        "total_linea": "number"
+      }
+    },
+    "factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "cufe",
+        "fecha_hora",
+        "num_caja",
+        "cod_canal",
+        "cliente_tipo_doc",
+        "cliente_num_doc",
+        "subtotal",
+        "descuento",
+        "iva",
+        "total",
+        "estado",
+        "updated_at"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "fecha_hora": "timestamp",
+        "num_caja": "number",
+        "subtotal": "number",
+        "descuento": "number",
+        "iva": "number",
+        "total": "number",
+        "updated_at": "timestamp"
+      }
+    },
+    "horario_tienda": {
+      "columns": [
+        "cod_tienda",
+        "dia_semana",
+        "vigente_desde",
+        "hora_apertura",
+        "hora_cierre",
+        "es_24h",
+        "vigente_hasta"
+      ],
+      "hash_types": {
+        "dia_semana": "number",
+        "vigente_desde": "date",
+        "hora_apertura": "time",
+        "hora_cierre": "time",
+        "es_24h": "boolean",
+        "vigente_hasta": "date"
+      }
+    },
+    "marca": {
+      "columns": [
+        "cod_marca",
+        "nombre",
+        "es_marca_propia",
+        "pais_origen"
+      ],
+      "hash_types": {
+        "es_marca_propia": "boolean"
+      }
+    },
+    "medio_pago": {
+      "columns": [
+        "cod_medio_pago",
+        "nombre",
+        "tipo"
+      ]
+    },
+    "pago_factura": {
+      "columns": [
+        "cod_tienda",
+        "prefijo",
+        "numero",
+        "secuencia",
+        "cod_medio_pago",
+        "valor",
+        "franquicia",
+        "cuotas",
+        "num_autorizacion"
+      ],
+      "hash_types": {
+        "numero": "number",
+        "secuencia": "number",
+        "valor": "number",
+        "cuotas": "number"
+      }
+    },
+    "precio_producto": {
+      "columns": [
+        "sku",
+        "cod_zona",
+        "vigente_desde",
+        "precio_venta",
+        "vigente_hasta"
+      ],
+      "hash_types": {
+        "vigente_desde": "date",
+        "precio_venta": "number",
+        "vigente_hasta": "date"
+      }
+    },
+    "producto": {
+      "columns": [
+        "sku",
+        "ean13",
+        "descripcion",
+        "cod_categoria",
+        "cod_marca",
+        "unidad_medida",
+        "contenido",
+        "es_granel",
+        "tarifa_iva",
+        "activo",
+        "fecha_creacion"
+      ],
+      "hash_types": {
+        "contenido": "number",
+        "es_granel": "boolean",
+        "tarifa_iva": "number",
+        "activo": "boolean",
+        "fecha_creacion": "date"
+      }
+    },
+    "tienda": {
+      "columns": [
+        "cod_tienda",
+        "nombre",
+        "formato",
+        "cod_zona",
+        "cod_municipio_dane",
+        "direccion",
+        "barrio",
+        "latitud",
+        "longitud",
+        "area_venta_m2",
+        "estado",
+        "fecha_apertura",
+        "fecha_cierre",
+        "telefono",
+        "updated_at"
+      ],
+      "hash_types": {
+        "latitud": "number",
+        "longitud": "number",
+        "area_venta_m2": "number",
+        "fecha_apertura": "date",
+        "fecha_cierre": "date",
+        "updated_at": "timestamp"
+      }
+    },
+    "zona_comercial": {
+      "columns": [
+        "cod_zona",
+        "nombre",
+        "gerente_zona",
+        "activa"
+      ],
+      "hash_types": {
+        "activa": "boolean"
+      }
+    },
+    "divipola_geografia": {
+      "columns": [
+        "cod_departamento",
+        "departamento",
+        "cod_municipio_dane",
+        "municipio",
+        "region",
+        "latitud",
+        "longitud"
+      ],
+      "hash_types": {
+        "latitud": "number",
+        "longitud": "number"
+      }
+    },
+    "festivos_colombia": {
+      "columns": [
+        "fecha",
+        "nombre_festivo",
+        "tipo"
+      ],
+      "hash_types": {
+        "fecha": "date"
+      }
+    },
+    "metas_venta": {
+      "columns": [
+        "cod_tienda",
+        "tienda",
+        "ene_25",
+        "feb_25",
+        "mar_25",
+        "abr_25",
+        "may_25",
+        "jun_25",
+        "jul_25",
+        "ago_25",
+        "sep_25",
+        "oct_25",
+        "nov_25",
+        "dic_25",
+        "ene_26",
+        "feb_26",
+        "mar_26",
+        "abr_26",
+        "may_26",
+        "jun_26",
+        "jul_26",
+        "ago_26",
+        "sep_26",
+        "oct_26",
+        "nov_26",
+        "dic_26"
+      ],
+      "hash_types": {
+        "ene_25": "number",
+        "feb_25": "number",
+        "mar_25": "number",
+        "abr_25": "number",
+        "may_25": "number",
+        "jun_25": "number",
+        "jul_25": "number",
+        "ago_25": "number",
+        "sep_25": "number",
+        "oct_25": "number",
+        "nov_25": "number",
+        "dic_25": "number",
+        "ene_26": "number",
+        "feb_26": "number",
+        "mar_26": "number",
+        "abr_26": "number",
+        "may_26": "number",
+        "jun_26": "number",
+        "jul_26": "number",
+        "ago_26": "number",
+        "sep_26": "number",
+        "oct_26": "number",
+        "nov_26": "number",
+        "dic_26": "number"
+      }
+    }
+  },
+  "batches": {
+    "base_inicial": {
+      "format": "parquet",
+      "source": "neon",
+      "extract_test_tables": [
+        "tienda"
+      ],
+      "test_tables": [
+        "tienda",
+        "cliente"
+      ],
+      "tables": {
+        "caja": {
+          "path": "caja/",
+          "expected_count": 1309
+        },
+        "canal_venta": {
+          "path": "canal_venta/",
+          "expected_count": 4
+        },
+        "categoria": {
+          "path": "categoria/",
+          "expected_count": 58
+        },
+        "cliente": {
+          "path": "cliente/",
+          "expected_count": 120011
+        },
+        "detalle_factura": {
+          "path": "detalle_factura/",
+          "expected_count": 2360406
+        },
+        "factura": {
+          "path": "factura/",
+          "expected_count": 648246
+        },
+        "horario_tienda": {
+          "path": "horario_tienda/",
+          "expected_count": 1246
+        },
+        "marca": {
+          "path": "marca/",
+          "expected_count": 400
+        },
+        "medio_pago": {
+          "path": "medio_pago/",
+          "expected_count": 7
+        },
+        "pago_factura": {
+          "path": "pago_factura/",
+          "expected_count": 673044
+        },
+        "precio_producto": {
+          "path": "precio_producto/",
+          "expected_count": 64008
+        },
+        "producto": {
+          "path": "producto/",
+          "expected_count": 3465
+        },
+        "tienda": {
+          "path": "tienda/",
+          "expected_count": 150
+        },
+        "zona_comercial": {
+          "path": "zona_comercial/",
+          "expected_count": 8
+        }
+      },
+      "source_timezone": "UTC"
+    },
+    "lote_01": {
+      "format": "csv",
+      "source": "lotes",
+      "test_tables": [
+        "cliente"
+      ],
+      "tables": {
+        "cliente": {
+          "path": "clientes.csv",
+          "expected_count": 2628
+        },
+        "detalle_factura": {
+          "path": "detalle_factura.csv",
+          "expected_count": 151280
+        },
+        "factura": {
+          "path": "facturas.csv",
+          "expected_count": 40419
+        },
+        "pago_factura": {
+          "path": "pagos_factura.csv",
+          "expected_count": 41952
+        }
+      },
+      "source_timezone": "America/Bogota"
+    },
+    "lote_02": {
+      "format": "jsonl",
+      "source": "lotes",
+      "test_tables": [
+        "cliente"
+      ],
+      "tables": {
+        "cliente": {
+          "path": "clientes.jsonl",
+          "expected_count": 2622
+        },
+        "factura": {
+          "path": "ventas.jsonl",
+          "drop_fields": [
+            "detalle",
+            "pagos"
+          ],
+          "expected_count": 40210
+        },
+        "detalle_factura": {
+          "path": "ventas.jsonl",
+          "array": "detalle",
+          "parent_keys": [
+            "cod_tienda",
+            "prefijo",
+            "numero"
+          ],
+          "expected_count": 150755
+        },
+        "pago_factura": {
+          "path": "ventas.jsonl",
+          "array": "pagos",
+          "parent_keys": [
+            "cod_tienda",
+            "prefijo",
+            "numero"
+          ],
+          "expected_count": 41725
+        }
+      },
+      "source_timezone": "America/Bogota"
+    },
+    "catalogos": {
+      "format": "csv",
+      "source": "catalogos",
+      "source_timezone": "America/Bogota",
+      "test_tables": [
+        "divipola_geografia"
+      ],
+      "tables": {
+        "divipola_geografia": {
+          "path": "divipola_geografia.csv",
+          "expected_count": 62,
+          "root_aliases": {
+            "C\u00f3digo Departamento": "cod_departamento",
+            "Nombre Departamento": "departamento",
+            "C\u00f3digo Municipio": "cod_municipio_dane",
+            "Nombre Municipio": "municipio",
+            "Regi\u00f3n": "region",
+            "Latitud": "latitud",
+            "Longitud": "longitud"
+          }
+        },
+        "festivos_colombia": {
+          "path": "festivos_colombia.csv",
+          "expected_count": 72,
+          "root_aliases": {
+            "Fecha": "fecha",
+            "Nombre del festivo": "nombre_festivo",
+            "Tipo": "tipo"
+          }
+        },
+        "metas_venta": {
+          "path": "metas_venta.csv",
+          "expected_count": 151,
+          "root_aliases": {
+            "C\u00f3digo tienda": "cod_tienda",
+            "Tienda": "tienda",
+            "ene-25": "ene_25",
+            "feb-25": "feb_25",
+            "mar-25": "mar_25",
+            "abr-25": "abr_25",
+            "may-25": "may_25",
+            "jun-25": "jun_25",
+            "jul-25": "jul_25",
+            "ago-25": "ago_25",
+            "sep-25": "sep_25",
+            "oct-25": "oct_25",
+            "nov-25": "nov_25",
+            "dic-25": "dic_25",
+            "ene-26": "ene_26",
+            "feb-26": "feb_26",
+            "mar-26": "mar_26",
+            "abr-26": "abr_26",
+            "may-26": "may_26",
+            "jun-26": "jun_26",
+            "jul-26": "jul_26",
+            "ago-26": "ago_26",
+            "sep-26": "sep_26",
+            "oct-26": "oct_26",
+            "nov-26": "nov_26",
+            "dic-26": "dic_26"
+          }
+        }
+      }
+    }
+  }
+}
