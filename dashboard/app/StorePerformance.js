@@ -1,0 +1,97 @@
+"use client";
+
+import { getDepartmentColor } from "./departmentColors";
+import styles from "./StorePerformance.module.css";
+
+const integerFormat = new Intl.NumberFormat("es-CO");
+const decimalFormat = new Intl.NumberFormat("es-CO", {
+  maximumFractionDigits: 1,
+});
+
+function pesos(value) {
+  return `$${integerFormat.format(Math.round(value))}`;
+}
+
+export default function StorePerformance({ ranking, channelSelected, onDepartmentChange }) {
+  return (
+    <section className={styles.panel} aria-labelledby="ranking-heading">
+      <h2 id="ranking-heading">Desempeño de tiendas</h2>
+      <p className={styles.panelNote}>
+        {channelSelected
+          ? "Las metas mensuales se consultan en «Todos los canales»."
+          : "Ranking por ventas y cumplimiento de la meta mensual"}
+      </p>
+
+      <div
+        className={styles.tableScroll}
+        tabIndex={0}
+        role="region"
+        aria-label="Tabla de desempeño de tiendas"
+      >
+        <table className={styles.rankingTable}>
+          <thead>
+            <tr>
+              <th scope="col">Puesto</th>
+              <th scope="col">Tienda</th>
+              <th scope="col">Ventas</th>
+              {!channelSelected && (
+                <>
+                  <th scope="col">Meta</th>
+                  <th scope="col">Cumplimiento</th>
+                </>
+              )}
+            </tr>
+          </thead>
+
+          <tbody>
+            {ranking.map((store, index) => (
+              <tr key={store.id}>
+                <td>{index + 1}</td>
+                <th scope="row">
+                  <span className={styles.storeName}>{store.name}</span>
+                  <button
+                    type="button"
+                    className={styles.departmentLink}
+                    onClick={() => onDepartmentChange(store.departmentId)}
+                    aria-label={`Filtrar por ${store.department}`}
+                  >
+                    {store.department}
+                  </button>
+                </th>
+                <td>{pesos(store.sales)}</td>
+
+                {!channelSelected && (
+                  <>
+                    <td>
+                      {store.target == null ? "Sin meta" : pesos(store.target)}
+                    </td>
+                    <td>
+                      {store.achievementPercent == null ? (
+                        "Sin meta"
+                      ) : (
+                        <div className={styles.goalCell}>
+                          <strong>
+                            {decimalFormat.format(store.achievementPercent)} %
+                          </strong>
+                          <div className={styles.targetTrack} aria-hidden="true">
+                            <div
+                              className={styles.targetFill}
+                              style={{
+                                width: `${Math.min(100, store.achievementPercent)}%`,
+                                backgroundColor: getDepartmentColor(store.departmentId).fill,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
