@@ -33,6 +33,8 @@ INDEX_ORDER = {
     "dim_cliente": "cliente_sk",
     "fact_metas": "fecha_sk, tienda_sk",
     "agg_ventas_dia": "fecha_sk, tienda_sk, canal_sk, categoria",
+    "agg_ventas_hora": "fecha_sk, hora_sk, tienda_sk",
+    "agg_pagos_dia": "fecha_sk, tienda_sk, medio_pago_sk",
     "agg_marcas_dia": "fecha_sk, tienda_sk, canal_sk, marca, es_marca_propia",
     "agg_tickets_hora_canal": "fecha_sk, hora_sk, tienda_sk, canal_sk",
     "agg_pagos_dia_canal": "fecha_sk, tienda_sk, canal_sk, medio_pago_sk",
@@ -130,33 +132,56 @@ def cargar(spark, args):
             views.add(result.getString(1))
         derived = views.intersection(DERIVED_TABLES)
         tables = [name for name in TABLES if name not in derived]
-        stmt.execute("TRUNCATE " + ", ".join("dw." + name for name in tables))
+        pending_dimensions = []
         for name in tables:
+            target = f"dw.{name}"
+            stage = f"tmp_{name}"
             dataset = ds.dataset(f"{args.gold.rstrip('/')}/{name}", format="parquet")
-            meta = stmt.executeQuery(f"SELECT * FROM dw.{name} LIMIT 0").getMetaData()
+            result = stmt.executeQuery(f"SELECT * FROM {target} LIMIT 0")
+            meta = result.getMetaData()
             columns = [meta.getColumnName(i + 1) for i in range(meta.getColumnCount())]
+            result.close()
             if set(columns) != set(dataset.schema.names):
                 raise ValueError(f"Esquema incompatible en {name}")
-            target = f"dw.{name}"
+            keys = INDEX_ORDER[name].split(", ")
+            values = [c for c in columns if c not in keys]
             column_list = ", ".join(columns)
-            order = INDEX_ORDER.get(name)
-            if order:
-                stmt.execute(f"CREATE TEMP TABLE carga_ordenada (LIKE {target}) ON COMMIT DROP")
-            destination = "pg_temp.carga_ordenada" if order else target
-            copy = conn.getCopyAPI().copyIn(f"COPY {destination} ({column_list}) FROM STDIN WITH (FORMAT CSV)")
+            stmt.execute(f"CREATE TEMP TABLE {stage} (LIKE {target}) ON COMMIT DROP")
+            copy = conn.getCopyAPI().copyIn(f"COPY {stage} ({column_list}) FROM STDIN WITH (FORMAT CSV)")
             try:
                 for batch in dataset.to_batches(columns=columns, batch_size=4096):
                     data = copy_batch(batch)
                     copy.writeToCopy(data, 0, len(data))
                 rows_loaded = copy.endCopy()
-                logger.info("%s: %d filas", name, rows_loaded)
+                logger.info("%s: %d filas en Gold", name, rows_loaded)
             finally:
                 if copy.isActive():
                     copy.cancelCopy()
-            if order:
-                stmt.execute(f"INSERT INTO {target} ({column_list}) "
-                             f"SELECT {column_list} FROM pg_temp.carga_ordenada ORDER BY {order}")
-                stmt.execute("DROP TABLE pg_temp.carga_ordenada")
+            stmt.execute(f"ANALYZE {stage}")
+            duplicates = stmt.executeQuery(
+                f"SELECT 1 FROM {stage} GROUP BY {INDEX_ORDER[name]} HAVING count(*) > 1 LIMIT 1"
+            )
+            if duplicates.next():
+                raise ValueError(f"Claves duplicadas en Gold: {name}")
+            duplicates.close()
+            match = " AND ".join(f"d.{c} = s.{c}" for c in keys)
+            differs = " OR ".join(f"d.{c} IS DISTINCT FROM s.{c}" for c in values)
+            update = ", ".join(f"{c} = excluded.{c}" for c in values)
+            selected = ", ".join(f"s.{c}" for c in columns)
+            stmt.execute(f"INSERT INTO {target} ({column_list}) SELECT {selected} FROM {stage} s "
+                         f"LEFT JOIN {target} d ON {match} WHERE d.{keys[0]} IS NULL OR {differs} "
+                         f"ORDER BY " + ", ".join(f"s.{c}" for c in keys) +
+                         f" ON CONFLICT ({', '.join(keys)}) DO UPDATE SET {update}")
+            delete = f"DELETE FROM {target} d WHERE NOT EXISTS (SELECT 1 FROM {stage} s WHERE {match})"
+            if name.startswith("dim_"):
+                pending_dimensions.append((stage, delete))
+            else:
+                stmt.execute(delete)
+                stmt.execute(f"TRUNCATE {stage}")
+        # Eliminar primero los hechos y las dimensiones hijas para respetar las claves foráneas.
+        for stage, delete in reversed(pending_dimensions):
+            stmt.execute(delete)
+            stmt.execute(f"TRUNCATE {stage}")
         if manifest:
             leer_publicacion(spark, args.gold, args.publication_id, "gold")
         conn.commit()
