@@ -1,0 +1,10 @@
+aws_iam_role.xlsx_to_csv: Creation complete after 1s [id=ceiba-xlsx-to-csv]
+module.etl.aws_glue_job.etl["to_gold"]: Modifications complete after 1s [id=ceiba-to-gold]
+module.etl.aws_glue_job.etl["load_serving"]: Modifications complete after 1s [id=ceiba-load-serving]
+module.etl.aws_glue_job.etl["to_silver"]: Modifications complete after 1s [id=ceiba-to-silver]
+aws_cloudwatch_log_group.xlsx_to_csv: Creation complete after 1s [id=/aws/lambda/ceiba-xlsx-to-csv]
+module.catalog.aws_glue_crawler.analytics["silver"]: Modifications complete after 1s [id=ceiba-silver]
+module.catalog.aws_glue_crawler.analytics["gold"]: Modifications complete after 1s [id=ceiba-gold]
+aws_iam_role_policy.xlsx_to_csv: Creation complete after 1s [id=ceiba-xlsx-to-csv:ceiba-xlsx-to-csv-acceso]
+aws_lambda_function.xlsx_to_csv: Creation complete after 20s [id=ceiba-xlsx-to-csv]
+Apply complete! Resources: 2 imported, 4 added, 6 changed, 0 destroyed.

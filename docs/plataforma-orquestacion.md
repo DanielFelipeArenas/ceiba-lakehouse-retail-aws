@@ -386,3 +386,7 @@ terraform apply "ceiba_destroy.tfplan"
 9. Revisar Billing posteriormente para comprobar que no existan recursos generando gastos.
 
 No ejecutar la destrucción durante las actividades de desarrollo, integración o limpieza de datos sin un acuerdo previo del equipo.
+
+## Evidencias del despliegue final
+
+[Consultar evidencias de cierre](evidencias-cierre-plataforma.md)
