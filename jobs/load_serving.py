@@ -1,11 +1,15 @@
 """Publica una instantánea Gold completa en PostgreSQL usando una transacción."""
 import argparse
-import logging
 import json
+import logging
+import os
 
+import pyarrow as pa
+import pyarrow.csv as arrow_csv
 import pyarrow.dataset as ds
 from pyspark.sql import SparkSession
 
+from src.common.publication import argumentos_job, leer_publicacion
 
 logger = logging.getLogger(__name__)
 
@@ -16,24 +20,56 @@ TABLES = (
     "agg_marcas_dia", "agg_tickets_hora_canal", "agg_pagos_dia_canal",
 )
 
+# En el esquema compacto estos dos resúmenes se calculan desde sus tablas por canal.
+DERIVED_TABLES = ("agg_ventas_hora", "agg_pagos_dia")
+INDEX_ORDER = {
+    "dim_fecha": "fecha_sk",
+    "dim_hora": "hora_sk",
+    "dim_canal": "canal_sk",
+    "dim_medio_pago": "medio_pago_sk",
+    "dim_tienda": "tienda_sk",
+    "dim_tienda_horario": "tienda_sk, dia_semana",
+    "dim_producto": "producto_sk",
+    "dim_cliente": "cliente_sk",
+    "fact_metas": "fecha_sk, tienda_sk",
+    "agg_ventas_dia": "fecha_sk, tienda_sk, canal_sk, categoria",
+    "agg_marcas_dia": "fecha_sk, tienda_sk, canal_sk, marca, es_marca_propia",
+    "agg_tickets_hora_canal": "fecha_sk, hora_sk, tienda_sk, canal_sk",
+    "agg_pagos_dia_canal": "fecha_sk, tienda_sk, canal_sk, medio_pago_sk",
+}
 
-def copy_field(value):
-    if value is None:
-        return r"\N"
-    return (str(value).replace("\\", "\\\\").replace("\t", r"\t")
-            .replace("\n", r"\n").replace("\r", r"\r"))
+
+def copy_batch(batch):
+    # PostgreSQL distingue NULL (campo vacío) de cadena vacía (campo entre comillas).
+    buffer = pa.BufferOutputStream()
+    options = arrow_csv.WriteOptions(include_header=False, quoting_style="all_valid")
+    arrow_csv.write_csv(batch, buffer, write_options=options)
+    return buffer.getvalue().to_pybytes()
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--gold", required=True)
+    parser.add_argument("--publication-id")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--secret-name")
     group.add_argument("--local-database")
-    args, _ = parser.parse_known_args()
-    datasets = {name: ds.dataset(f"{args.gold.rstrip('/')}/{name}", format="parquet")
-                for name in TABLES}
+    parser.add_argument("--local-host", default="127.0.0.1")
+    parser.add_argument("--local-port", type=int, default=5432)
+    parser.add_argument("--local-user", default="postgres")
+    parser.add_argument("--local-password-env", default="CEIBA_LOCAL_DATABASE_PASSWORD")
+    args = argumentos_job(parser)
     spark = SparkSession.builder.appName("ceiba-load-serving").getOrCreate()
+    try:
+        cargar(spark, args)
+    finally:
+        spark.stop()
+
+
+def cargar(spark, args):
+    manifest = leer_publicacion(spark, args.gold, args.publication_id, "gold") if args.publication_id else None
+    if manifest and not set(TABLES).issubset(manifest["tablas"]):
+        raise ValueError("La publicación Gold está incompleta")
     jvm = spark.sparkContext._jvm
     props = jvm.java.util.Properties()
     if args.secret_name:
@@ -45,37 +81,90 @@ def main():
         props.setProperty("password", secret["password"])
         props.setProperty("sslmode", "require")
     else:
-        url = f"jdbc:postgresql://127.0.0.1:5432/{args.local_database}"
-        props.setProperty("user", "postgres")
+        url = f"jdbc:postgresql://{args.local_host}:{args.local_port}/{args.local_database}"
+        props.setProperty("user", args.local_user)
+        password = os.environ.get(args.local_password_env)
+        if password:
+            props.setProperty("password", password)
 
     conn = jvm.org.postgresql.Driver().connect(url, props)
     try:
         conn.setAutoCommit(False)
         stmt = conn.createStatement()
-        stmt.execute("TRUNCATE " + ", ".join("dw." + name for name in TABLES))
-        for name, dataset in datasets.items():
+        # Serializa carga y mantenimiento (migraciones/REINDEX) en este DW.
+        stmt.execute("SELECT pg_advisory_xact_lock(1128612947, 1)")
+        result = stmt.executeQuery("SELECT to_regclass('dw.control_publicacion') IS NOT NULL")
+        result.next()
+        has_control = result.getBoolean(1)
+        result.close()
+        if manifest and not has_control:
+            raise ValueError("Aplicar 004_publicacion.sql al DW antes de iniciar la carga administrada")
+        if has_control:
+            # También serializa la primera publicación, cuando todavía no existe la fila.
+            stmt.execute("LOCK TABLE dw.control_publicacion IN EXCLUSIVE MODE")
+            if manifest:
+                update = conn.prepareStatement("""
+                    INSERT INTO dw.control_publicacion AS prev (ejecucion, snapshot_ms, fecha_corte)
+                    VALUES (?, ?, CAST(? AS date))
+                    ON CONFLICT (singleton) DO UPDATE SET ejecucion = excluded.ejecucion,
+                        snapshot_ms = excluded.snapshot_ms, fecha_corte = excluded.fecha_corte
+                    WHERE excluded.fecha_corte >= prev.fecha_corte AND
+                        (excluded.snapshot_ms > prev.snapshot_ms OR
+                         (excluded.snapshot_ms = prev.snapshot_ms AND excluded.ejecucion = prev.ejecucion))
+                """)
+                try:
+                    update.setString(1, manifest["ejecucion"])
+                    update.setLong(2, manifest["snapshot_ms"])
+                    update.setString(3, manifest["fecha_corte"])
+                    if update.executeUpdate() != 1:
+                        raise ValueError("El DW ya tiene una publicación posterior o incompatible")
+                finally:
+                    update.close()
+            elif stmt.executeQuery("SELECT 1 FROM dw.control_publicacion").next():
+                raise ValueError("Este DW ya requiere una publicación Gold identificada")
+        views = set()
+        result = stmt.executeQuery(
+            "SELECT table_name FROM information_schema.views WHERE table_schema = 'dw'"
+        )
+        while result.next():
+            views.add(result.getString(1))
+        derived = views.intersection(DERIVED_TABLES)
+        tables = [name for name in TABLES if name not in derived]
+        stmt.execute("TRUNCATE " + ", ".join("dw." + name for name in tables))
+        for name in tables:
+            dataset = ds.dataset(f"{args.gold.rstrip('/')}/{name}", format="parquet")
             meta = stmt.executeQuery(f"SELECT * FROM dw.{name} LIMIT 0").getMetaData()
             columns = [meta.getColumnName(i + 1) for i in range(meta.getColumnCount())]
             if set(columns) != set(dataset.schema.names):
                 raise ValueError(f"Esquema incompatible en {name}")
-            copy = conn.getCopyAPI().copyIn(f"COPY dw.{name} ({','.join(columns)}) FROM STDIN")
+            target = f"dw.{name}"
+            column_list = ", ".join(columns)
+            order = INDEX_ORDER.get(name)
+            if order:
+                stmt.execute(f"CREATE TEMP TABLE carga_ordenada (LIKE {target}) ON COMMIT DROP")
+            destination = "pg_temp.carga_ordenada" if order else target
+            copy = conn.getCopyAPI().copyIn(f"COPY {destination} ({column_list}) FROM STDIN WITH (FORMAT CSV)")
             try:
                 for batch in dataset.to_batches(columns=columns, batch_size=4096):
-                    data = "".join("\t".join(copy_field(v) for v in row.values()) + "\n"
-                                   for row in batch.to_pylist()).encode("utf8")
+                    data = copy_batch(batch)
                     copy.writeToCopy(data, 0, len(data))
                 rows_loaded = copy.endCopy()
                 logger.info("%s: %d filas", name, rows_loaded)
             finally:
                 if copy.isActive():
                     copy.cancelCopy()
+            if order:
+                stmt.execute(f"INSERT INTO {target} ({column_list}) "
+                             f"SELECT {column_list} FROM pg_temp.carga_ordenada ORDER BY {order}")
+                stmt.execute("DROP TABLE pg_temp.carga_ordenada")
+        if manifest:
+            leer_publicacion(spark, args.gold, args.publication_id, "gold")
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
-        spark.stop()
 
 
 if __name__ == "__main__":

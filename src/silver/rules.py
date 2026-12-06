@@ -1,9 +1,9 @@
 """Initial transformations for the four Silver v0 source tables."""
 
-import hashlib
 import hmac
+from datetime import date
 
-from pyspark.sql import DataFrame, Window
+from pyspark.sql import DataFrame, Observation, Window
 from pyspark.sql import functions as F
 from pyspark.sql.types import StringType, TimestampType
 
@@ -18,7 +18,7 @@ def _hmac_sha256_udf(hash_key: str):
         if not document_type or not normalized_document:
             return None
         message = f"{document_type}|{normalized_document}".encode("utf-8")
-        return hmac.new(key, message, hashlib.sha256).hexdigest()
+        return hmac.digest(key, message, "sha256").hex()
 
     return hash_value
 
@@ -28,13 +28,14 @@ def _cast_if_present(df: DataFrame, column: str, data_type: str) -> DataFrame:
         raw_column = f"_raw_{column}"
         if raw_column not in df.columns:
             df = df.withColumn(raw_column, F.col(column).cast("string"))
+        converted = F.expr(f"try_cast(`{column}` as {data_type})")
         df = df.withColumn(
             f"_conversion_fallida_{column}",
             F.col(raw_column).isNotNull()
             & (F.trim(F.col(raw_column)) != "")
-            & F.col(column).cast(data_type).isNull(),
+            & converted.isNull(),
         )
-        return df.withColumn(column, F.col(column).cast(data_type))
+        return df.withColumn(column, converted)
     return df
 
 
@@ -58,7 +59,7 @@ def _parse_timestamp(
     # La sesión está en UTC; solo las cadenas sin offset requieren zona de origen.
     parsed_with_offset = F.try_to_timestamp(F.trim(raw))
     parsed_without_offset = parsed_with_offset
-    has_offset = raw.rlike(r"(?i)(Z|[+-]\d{2}(?::?\d{2})?)$")
+    has_offset = F.trim(raw).rlike(r"(?i)[T ]\d{2}.*(?:Z|[+-]\d{2}(?::?\d{2})?)$")
     if naive_timezone:
         parsed = F.when(has_offset, parsed_with_offset).otherwise(
             F.to_utc_timestamp(parsed_without_offset, naive_timezone)
@@ -75,10 +76,7 @@ def _parse_timestamp(
 
 
 def _normalizar_texto(df: DataFrame, columns: list[str]) -> DataFrame:
-    for column in columns:
-        if column in df.columns:
-            df = df.withColumn(column, F.upper(F.trim(F.col(column).cast("string"))))
-    return df
+    return df.withColumns({c: F.upper(F.trim(F.col(c).cast("string"))) for c in columns if c in df.columns})
 
 
 def tipar_factura(
@@ -104,14 +102,14 @@ def tipar_factura(
             "_cliente_num_doc_normalizado",
             F.upper(F.regexp_replace(F.trim(F.col("cliente_num_doc")), r"[ .]", "")),
         )
-        has_identity = F.col("cliente_tipo_doc").isNotNull() & F.col(
-            "_cliente_num_doc_normalizado"
-        ).isNotNull()
+        has_type = F.coalesce(F.length("cliente_tipo_doc") > 0, F.lit(False))
+        has_number = F.coalesce(F.length("_cliente_num_doc_normalizado") > 0, F.lit(False))
+        supplied_number = F.coalesce(F.length(F.trim("cliente_num_doc")) > 0, F.lit(False))
+        df = df.withColumn("_identidad_incompleta", (has_type | supplied_number) & ~(has_type & has_number))
         df = df.withColumn(
             "cliente_hash",
             F.when(
-                has_identity
-                & (F.length(F.col("_cliente_num_doc_normalizado")) > 0),
+                has_type & has_number,
                 _hmac_sha256_udf(hash_key)(
                     F.col("cliente_tipo_doc"),
                     F.col("_cliente_num_doc_normalizado"),
@@ -134,13 +132,17 @@ def tipar_factura(
     return df
 
 
-def marcar_anuladas(df: DataFrame, estados_anulados: list[str]) -> DataFrame:
+def marcar_anuladas(df: DataFrame, estados_anulados: list[str], estados_vigentes=("E",)) -> DataFrame:
     if "estado" not in df.columns:
         raise ValueError("factura no tiene la columna estado; no se puede clasificar anuladas")
     states = [s.strip().upper() for s in estados_anulados if s.strip()]
     if not states:
         raise ValueError("Indique --estados-anulados luego de revisar los valores de estado")
-    return df.withColumn("es_anulada", F.coalesce(F.col("estado").isin(states), F.lit(False)))
+    active = {s.strip().upper() for s in estados_vigentes if s.strip()}
+    if not active or active.intersection(states):
+        raise ValueError("Los estados vigentes deben existir y ser distintos de los anulados")
+    return df.withColumn("es_anulada", F.when(F.col("estado").isin(states), True)
+                         .when(F.col("estado").isin(sorted(active)), False))
 
 
 def tipar_detalle(df: DataFrame) -> DataFrame:
@@ -213,6 +215,9 @@ def normalizar_tienda(
     zona: DataFrame,
     caja: DataFrame,
     timezone_naive: str | None = None,
+    *,
+    catalogo_normalizado: bool = False,
+    incluir_diagnostico: bool = False,
 ) -> DataFrame:
     for column, data_type in {
         "area_venta_m2": "decimal(8,2)",
@@ -231,15 +236,17 @@ def normalizar_tienda(
     tienda = _normalizar_texto(tienda, ["cod_tienda", "cod_zona", "estado", "formato"])
     tienda = _normalizar_municipio(tienda)
 
-    geografica = normalizar_divipola(divipola).alias("geo")
+    geografica = (divipola if catalogo_normalizado else normalizar_divipola(divipola)).alias("geo")
     zonas = zona.select(
         F.upper(F.trim(F.col("cod_zona"))).alias("_cod_zona"),
         F.col("nombre").alias("zona"),
         F.col("gerente_zona"),
-    ).alias("z")
+    ).distinct().alias("z")
+    if not zonas.groupBy("_cod_zona").count().filter("count > 1").isEmpty():
+        raise ValueError("Un código normalizado de zona tiene varios nombres o gerentes")
     cajas = (
         caja.groupBy(F.upper(F.trim(F.col("cod_tienda"))).alias("_cod_tienda"))
-        .agg(F.count(F.lit(1)).cast("smallint").alias("num_cajas"))
+        .agg(F.countDistinct("num_caja").cast("smallint").alias("num_cajas"))
         .alias("c")
     )
     enriched = (
@@ -258,7 +265,11 @@ def normalizar_tienda(
     missing = [column for column in allowed if column not in enriched.columns]
     if missing:
         raise ValueError(f"La tienda enriquecida no tiene columnas esperadas: {missing}")
-    return enriched.select(*allowed)
+    if not incluir_diagnostico:
+        return enriched.select(*allowed)
+    checked = ["area_venta_m2", "latitud", "longitud", "fecha_apertura", "fecha_cierre"]
+    failures = [F.when(F.col(f"_conversion_fallida_{c}"), F.lit(c)) for c in checked]
+    return enriched.select(*allowed, F.concat_ws(",", *failures).alias("_campos_invalidos"))
 
 
 def auditar_nulos_y_conversiones(
@@ -291,9 +302,11 @@ def auditar_nulos_y_conversiones(
             )
             metric_names.append(f"{tabla}: {column} conversiones fallidas")
 
-    if expressions:
-        values = df.agg(*expressions).first()
-        registro.extend((name, int(value or 0)) for name, value in zip(metric_names, values))
+    values = df.agg(F.count("*").alias("filas"), *expressions).first()
+    if values.filas == 0:
+        raise ValueError(f"La fuente requerida está vacía: {tabla}")
+    registro.append((f"{tabla}: entrada Bronze", values.filas))
+    registro.extend((name, int(value or 0)) for name, value in zip(metric_names, values[1:]))
 
 
 def separar_filas_invalidas(
@@ -301,9 +314,10 @@ def separar_filas_invalidas(
 ) -> tuple[DataFrame, DataFrame]:
     invalid_conditions = []
     reasons = []
+    missing = set(required_columns).difference(df.columns)
+    if missing:
+        raise ValueError(f"Faltan campos obligatorios para validar: {sorted(missing)}")
     for column in required_columns:
-        if column not in df.columns:
-            continue
         raw = F.trim(F.col(column).cast("string"))
         bad = F.col(column).isNull() | (raw == "")
         invalid_conditions.append(bad)
@@ -376,12 +390,12 @@ def normalizar_cliente(
     if "fecha_nacimiento" in df.columns:
         if fecha_referencia:
             edad = F.floor(
-                F.months_between(F.to_date(F.lit(fecha_referencia)), F.col("fecha_nacimiento"))
+                F.months_between(F.lit(date.fromisoformat(fecha_referencia)), F.col("fecha_nacimiento"))
                 / 12
             )
             df = df.withColumn(
                 "rango_edad",
-                F.when(F.col("fecha_nacimiento").isNull(), F.lit(None).cast("string"))
+                F.when(F.col("fecha_nacimiento").isNull() | (edad < 0), F.lit(None).cast("string"))
                 .when(edad < 18, "0-17")
                 .when(edad < 30, "18-29")
                 .when(edad < 45, "30-44")
@@ -396,44 +410,45 @@ def normalizar_cliente(
 
 
 def retirar_pii_cliente(df: DataFrame) -> DataFrame:
-    pii_columns = [
-        "numero_documento", "numero_documento_normalizado", "nombres", "apellidos",
-        "razon_social", "email", "celular", "fecha_nacimiento",
-    ]
-    temporary = [
-        c for c in df.columns
-        if c.startswith("_raw_") or c.startswith("_conversion_fallida_")
-    ]
-    return df.drop(*[c for c in pii_columns + temporary if c in df.columns])
+    allowed = {"tipo_documento", "cliente_hash", "tipo_persona", "genero", "rango_edad",
+               "cod_municipio_dane", "autoriza_datos", "fecha_registro", "updated_at",
+               "_origen", "_fuente", "_lote", "_fecha_ingesta", "_hash_registro", "_cuarentena_motivo"}
+    return df.select(*[c for c in df.columns if c in allowed])
+
+
+def _control_invalido(columns):
+    bad = ~F.coalesce(F.col("_hash_registro").rlike("^[0-9a-f]{64}$"), F.lit(False))
+    for c in ("_origen", "_fuente", "_lote", "_fecha_ingesta"):
+        if c in columns:
+            bad |= F.col(c).isNull() | (F.trim(F.col(c).cast("string")) == "")
+    return bad
 
 
 def deduplicar_exactas(df: DataFrame) -> tuple[DataFrame, int]:
     if "_hash_registro" not in df.columns:
         raise ValueError("Falta _hash_registro; simule Bronze antes de ejecutar Silver")
-    # Persistir la ventana evita recalcularla para los conteos y la salida.
-    df = df.persist()
-    before = df.count()
     exact_key = [
         column
         for column in ("_origen", "_fuente", "_lote", "_hash_registro")
         if column in df.columns
     ]
-    if not exact_key:
-        raise ValueError("No hay columnas de procedencia para deduplicar filas exactas")
-    order = (
-        [F.col("_fecha_ingesta").asc_nulls_last()]
-        if "_fecha_ingesta" in df.columns
-        else [F.col("_hash_registro").asc()]
-    )
-    window = Window.partitionBy(*exact_key).orderBy(*order)
-    result = (
-        df.withColumn("_rn_exact", F.row_number().over(window))
-        .filter(F.col("_rn_exact") == 1)
-        .drop("_rn_exact")
-    ).persist()
-    after = result.count()
-    df.unpersist()
-    return result, before - after
+    timestamp = F.col("_fecha_ingesta") if "_fecha_ingesta" in df.columns else F.lit(0)
+    # La menor fecha no nula gana. La propia fila desempata representaciones
+    # canónicamente equivalentes con igual fecha, sin depender del orden físico.
+    representative = F.struct(timestamp.isNull().alias("sin_fecha"), timestamp.alias("fecha"),
+                              F.struct("*").alias("fila"))
+    groups = df.groupBy(*exact_key).agg(F.count("*").alias("n"), F.min(representative).alias("ganadora"),
+                                        F.max(_control_invalido(df.columns).cast("int")).alias("invalido"))
+    metrics = Observation()
+    result = (groups.observe(metrics, F.sum(F.col("n") - 1).alias("descartadas"),
+                             F.count_if(F.col("invalido") == 1).alias("invalidos"))
+              .select("ganadora.fila.*").persist())
+    result.count()
+    stats = metrics.get
+    if stats["invalidos"]:
+        result.unpersist()
+        raise ValueError("Metadatos Bronze ausentes o inválidos antes de publicar la deduplicación")
+    return result, stats["descartadas"] or 0
 
 
 def deduplicar_versiones(
@@ -449,30 +464,38 @@ def deduplicar_versiones(
 
     order = [F.col(c).desc_nulls_last() for c in tie_columns]
     window = Window.partitionBy(*keys).orderBy(*order)
+    group = Window.partitionBy(*keys)
+    top_hash = F.when(F.col("_rank_version") == 1, F.col("_hash_registro"))
+    invalid_key = F.lit(False)
+    for key in keys:
+        invalid_key |= F.col(key).isNull() | (F.trim(F.col(key).cast("string")) == "")
+    invalid_control = _control_invalido(df.columns)
+    provenance = [F.col(c).asc_nulls_last() for c in ("_origen", "_fuente") if c in df.columns]
+    representative = Window.partitionBy(*keys).orderBy(*order, *provenance)
     ranked = (
         df.withColumn("_rank_version", F.rank().over(window))
-        .withColumn("_rn_version", F.row_number().over(window))
+        .withColumn("_rn_version", F.row_number().over(representative))
+        .withColumn("_cuarentena_motivo",
+                    F.when(invalid_key, "invalid_version_key")
+                    .when(F.max(invalid_control.cast("int")).over(group) > 0, "invalid_bronze_control")
+                    .when(F.min(top_hash).over(group) != F.max(top_hash).over(group), "ambiguous_versions"))
     ).persist()
-    ambiguous_keys = (
-        ranked.filter(F.col("_rank_version") == 1)
-        .groupBy(*keys)
-        .agg(F.countDistinct("_hash_registro").alias("_versiones"))
-        .filter(F.col("_versiones") > 1)
-        .select(*keys)
-        .persist()
-    )
-    before = df.count()
-    ambiguous_rows = df.join(ambiguous_keys, keys, "inner").persist()
+    rejected = F.col("_cuarentena_motivo").isNotNull()
+    first = F.col("_rn_version") == 1
+    stats = ranked.agg(F.count_if(rejected & first).alias("groups"),
+                       F.count_if(~rejected & ~first).alias("discarded")).first()
+    ambiguous_rows = ranked.filter(rejected).drop("_rank_version", "_rn_version").persist()
     result = (
-        ranked.filter(F.col("_rn_version") == 1)
-        .join(ambiguous_keys, keys, "left_anti")
-        .drop("_rank_version", "_rn_version")
+        ranked.filter(first & ~rejected)
+        .drop("_rank_version", "_rn_version", "_cuarentena_motivo")
     ).persist()
-    ambiguous_count = ambiguous_keys.count()
-    quarantined_rows = ambiguous_rows.count()
-    result_count = result.count()
-    discarded = before - result_count - quarantined_rows
+    # Materializar ambas ramas antes de liberar la clasificación compartida.
+    if stats.groups:
+        ambiguous_rows.count()
+    else:
+        ambiguous_rows.unpersist()
+        ambiguous_rows = df.limit(0).withColumn("_cuarentena_motivo", F.lit(None).cast("string"))
+    result.count()
     ranked.unpersist()
-    ambiguous_keys.unpersist()
     df.unpersist()
-    return result, discarded, ambiguous_count, ambiguous_rows
+    return result, stats.discarded, stats.groups, ambiguous_rows

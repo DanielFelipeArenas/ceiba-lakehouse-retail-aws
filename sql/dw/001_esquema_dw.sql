@@ -127,25 +127,6 @@ CREATE TABLE IF NOT EXISTS dw.agg_ventas_dia (
     PRIMARY KEY (fecha_sk, tienda_sk, canal_sk, categoria)
 );
 
-CREATE TABLE IF NOT EXISTS dw.agg_ventas_hora (
-    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
-    hora_sk SMALLINT NOT NULL REFERENCES dw.dim_hora(hora_sk),
-    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
-    valor_neto NUMERIC(14,2) NOT NULL,
-    unidades NUMERIC(10,3) NOT NULL,
-    numero_facturas BIGINT NOT NULL,
-    PRIMARY KEY (fecha_sk, hora_sk, tienda_sk)
-);
-
-CREATE TABLE IF NOT EXISTS dw.agg_pagos_dia (
-    fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
-    tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
-    medio_pago_sk BIGINT NOT NULL REFERENCES dw.dim_medio_pago(medio_pago_sk),
-    valor NUMERIC(14,2) NOT NULL,
-    numero_pagos BIGINT NOT NULL,
-    PRIMARY KEY (fecha_sk, tienda_sk, medio_pago_sk)
-);
-
 CREATE TABLE IF NOT EXISTS dw.agg_marcas_dia (
     fecha_sk INTEGER NOT NULL REFERENCES dw.dim_fecha(fecha_sk),
     tienda_sk BIGINT NOT NULL REFERENCES dw.dim_tienda(tienda_sk),
@@ -176,3 +157,19 @@ CREATE TABLE IF NOT EXISTS dw.agg_pagos_dia_canal (
     numero_pagos BIGINT NOT NULL,
     PRIMARY KEY (fecha_sk, tienda_sk, canal_sk, medio_pago_sk)
 );
+
+-- Los modelos sin canal se derivan de los agregados que conservan el canal.
+CREATE OR REPLACE VIEW dw.agg_ventas_hora AS
+SELECT fecha_sk, hora_sk, tienda_sk,
+       sum(valor_neto)::numeric(14,2) AS valor_neto,
+       sum(unidades)::numeric(10,3) AS unidades,
+       sum(numero_facturas)::bigint AS numero_facturas
+FROM dw.agg_tickets_hora_canal
+GROUP BY fecha_sk, hora_sk, tienda_sk;
+
+CREATE OR REPLACE VIEW dw.agg_pagos_dia AS
+SELECT fecha_sk, tienda_sk, medio_pago_sk,
+       sum(valor)::numeric(14,2) AS valor,
+       sum(numero_pagos)::bigint AS numero_pagos
+FROM dw.agg_pagos_dia_canal
+GROUP BY fecha_sk, tienda_sk, medio_pago_sk;
