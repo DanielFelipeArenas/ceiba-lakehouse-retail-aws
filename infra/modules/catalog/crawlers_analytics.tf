@@ -1,7 +1,3 @@
-variable "analytics_snapshot_id" {
-  type        = string
-  description = "Identificador de la instantanea validada de Silver y Gold."
-}
 
 # Gestiona los crawlers existentes sin alterar el crawler de Landing.
 resource "aws_glue_crawler" "analytics" {
@@ -11,10 +7,15 @@ resource "aws_glue_crawler" "analytics" {
   role          = var.glue_role_arn
 
   s3_target {
-    path       = "s3://${var.bucket_name}/${each.key}/runs/${var.analytics_snapshot_id}/"
-    exclusions = []
+    path = "s3://${var.bucket_name}/${each.key}/"
+    exclusions = [
+      "runs/**",
+      "_quarantine/**",
+      "**/_publicacion.json",
+      "_publicacion.json",
+      "**/_SUCCESS"
+    ]
   }
-
   recrawl_policy {
     recrawl_behavior = "CRAWL_EVERYTHING"
   }

@@ -9,8 +9,8 @@ resource "aws_dynamodb_table" "etl_control" {
   }
 }
 locals {
-  silver_uri = "States.Format('s3://{}/silver/runs/{}', $.bucket, $$.Execution.Name)"
-  gold_uri   = "States.Format('s3://{}/gold/runs/{}', $.bucket, $$.Execution.Name)"
+  silver_uri = "States.Format('s3://{}/silver', $.bucket)"
+  gold_uri   = "States.Format('s3://{}/gold', $.bucket)"
   glue_task = {
     Type       = "Task"
     Resource   = "arn:aws:states:::glue:startJobRun.sync"
@@ -96,8 +96,19 @@ resource "aws_sfn_state_machine" "pipeline_retail" {
             "--read_mode.$"      = "$.read_mode"
           }
         }
-        Next = "ToSilver"
+        Next = "FijarInstantanea"
       })
+
+      FijarInstantanea = {
+        Type = "Pass"
+        Parameters = {
+          "snapshot_at.$" = "$$.State.EnteredTime"
+        }
+        ResultPath = "$.publicacion"
+        Next       = "ToSilver"
+      }
+
+
       ToSilver = merge(local.glue_task, {
         Parameters = {
           JobName = var.etl_jobs.to_silver
@@ -105,6 +116,8 @@ resource "aws_sfn_state_machine" "pipeline_retail" {
             "--bronze-database.$"  = "$.database"
             "--output.$"           = local.silver_uri
             "--fecha-referencia.$" = "$.fecha_corte"
+            "--publication-id.$"   = "$$.Execution.Name"
+            "--snapshot-at.$"      = "$.publicacion.snapshot_at"
           }
         }
         Next = "ToGold"
@@ -113,17 +126,21 @@ resource "aws_sfn_state_machine" "pipeline_retail" {
         Parameters = {
           JobName = var.etl_jobs.to_gold
           Arguments = {
-            "--silver.$"      = local.silver_uri
-            "--output.$"      = local.gold_uri
-            "--fecha-corte.$" = "$.fecha_corte"
+            "--silver.$"         = local.silver_uri
+            "--output.$"         = local.gold_uri
+            "--fecha-corte.$"    = "$.fecha_corte"
+            "--publication-id.$" = "$$.Execution.Name"
           }
         }
         Next = "LoadServing"
       })
       LoadServing = merge(local.glue_task, {
         Parameters = {
-          JobName   = var.etl_jobs.load_serving
-          Arguments = { "--gold.$" = local.gold_uri }
+          JobName = var.etl_jobs.load_serving
+          Arguments = {
+            "--gold.$"           = local.gold_uri
+            "--publication-id.$" = "$$.Execution.Name"
+          }
         }
         Next = "MarcarCompletado"
       })
