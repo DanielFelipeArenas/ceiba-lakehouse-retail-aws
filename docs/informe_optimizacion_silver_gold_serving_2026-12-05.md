@@ -45,7 +45,7 @@ Bases locales en el puerto 5434: `ceiba_star_local_20261205_v5` y `ceiba_star_lo
 
 ## Evolución de las pruebas locales
 
-Se usó el histórico con los lotes 1 y 2, corte al 31 de agosto de 2026 y Glue 5 local con dos hilos, 4 GB de memoria del driver y dos particiones de shuffle. La cuarta prueba volvió a ejecutar la suite, Silver, Gold y Load Serving desde el mismo Bronze en una base nueva. Solo se aplicó `001_esquema_dw.sql` para crear las tablas vacías. Después del cargador se midió el tamaño con `pg_database_size` y la auditoría hizo consultas de lectura.
+Se usó el histórico con los lotes 1 y 2, corte al 31 de agosto de 2026 y Glue 5 local con dos hilos, 4 GB de memoria del driver y dos particiones de shuffle. La cuarta prueba volvió a ejecutar la suite, Silver, Gold y Load Serving desde el mismo Bronze en una base nueva. Solo se aplicó `001_dw_schema.sql` para crear las tablas vacías. Después del cargador se midió el tamaño con `pg_database_size` y la auditoría hizo consultas de lectura.
 
 | Medida | Prueba 1 | Prueba 2 | Prueba 3 | Prueba 4 |
 |---|---:|---:|---:|---:|
@@ -84,7 +84,7 @@ La mayor reducción de archivos ocurrió en Silver entre las pruebas 1 y 2. En l
 
 **Nombres y entrega.** El módulo de reglas pasó de `reglas.py` a `rules.py` y el módulo compartido de publicación a `publication.py`. Se verificaron las importaciones de Silver, Gold y Load Serving en la imagen de Glue 5. Los commits quedan a cargo del autor, con mensajes en inglés bajo la convención Conventional Commits.
 
-**Alcance de las pruebas.** Pasaron las **28 pruebas automáticas** y se completó el flujo local desde Bronze existente hasta una base nueva. La prueba 3 utilizó una clave HMAC temporal, que puede afectar ligeramente la compresión. En AWS, la configuración prevé `ceiba/hmac-documento` para Silver, lectura de S3 para Gold y `ceiba/neon-dw` con TLS para Load Serving. La prueba 3 se ejecutó sin `--publication-id` y aplicó únicamente los scripts 001 y 003. Para el despliegue en AWS quedan pendientes los scripts y `src.zip` actualizados, los valores de los secretos y una preparación de PostgreSQL. Step Functions pasa `--publication-id` a Load Serving, que comprueba la existencia de `dw.control_publicacion`. Antes de la primera carga administrada, el responsable del DW debe crear esa tabla en Neon si aún falta. El script previsto para ello es `sql/dw/004_publicacion.sql`. La verificación en AWS y el lote 3 de la sustentación siguen pendientes.
+**Alcance de las pruebas.** Pasaron las **28 pruebas automáticas** y se completó el flujo local desde Bronze existente hasta una base nueva. La prueba 3 utilizó una clave HMAC temporal, que puede afectar ligeramente la compresión. En AWS, la configuración prevé `ceiba/hmac-documento` para Silver, lectura de S3 para Gold y `ceiba/neon-dw` con TLS para Load Serving. La prueba 3 se ejecutó sin `--publication-id` y aplicó únicamente los scripts 001 y 003. Para el despliegue en AWS quedan pendientes los scripts y `src.zip` actualizados, los valores de los secretos y una preparación de PostgreSQL. Step Functions pasa `--publication-id` a Load Serving, que comprueba la existencia de `dw.control_publicacion`. Antes de la primera carga administrada, el responsable del DW debe crear esa tabla en Neon si aún falta. El script previsto para ello es `sql/dw/004_publication_control.sql`. La verificación en AWS y el lote 3 de la sustentación siguen pendientes.
 
 ## Evidencia
 

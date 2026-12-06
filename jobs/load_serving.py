@@ -98,7 +98,7 @@ def cargar(spark, args):
         has_control = result.getBoolean(1)
         result.close()
         if manifest and not has_control:
-            raise ValueError("Aplicar 004_publicacion.sql al DW antes de iniciar la carga administrada")
+            raise ValueError("Aplicar 004_publication_control.sql al DW antes de iniciar la carga administrada")
         if has_control:
             # También serializa la primera publicación, cuando todavía no existe la fila.
             stmt.execute("LOCK TABLE dw.control_publicacion IN EXCLUSIVE MODE")
