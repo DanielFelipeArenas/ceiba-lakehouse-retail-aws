@@ -34,11 +34,10 @@ module "security" {
 }
 
 module "catalog" {
-  source                = "./modules/catalog"
-  proyecto              = var.proyecto
-  bucket_name           = aws_s3_bucket.ceibaproject.bucket
-  glue_role_arn         = module.security.glue_role_arn
-  analytics_snapshot_id = var.analytics_snapshot_id
+  source        = "./modules/catalog"
+  proyecto      = var.proyecto
+  bucket_name   = aws_s3_bucket.ceibaproject.bucket
+  glue_role_arn = module.security.glue_role_arn
 }
 
 
