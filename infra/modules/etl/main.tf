@@ -22,11 +22,13 @@ locals {
       ])
     }
     to_gold = {
-      "--festivos" = "${local.catalogos}/festivos_colombia.csv"
-      "--metas"    = "${local.catalogos}/metas_venta.csv"
+      "--festivos"       = "${local.catalogos}/festivos_colombia.csv"
+      "--metas"          = "${local.catalogos}/metas_venta.csv"
+      "--extra-py-files" = "${local.artifacts}/src.zip"
     }
     load_serving = {
-      "--secret-name" = var.dw_secret_name
+      "--secret-name"    = var.dw_secret_name
+      "--extra-py-files" = "${local.artifacts}/src.zip"
     }
   }
 }
