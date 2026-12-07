@@ -16,6 +16,7 @@ def argumentos_job(parser):
             "job-bookmark-option", "job-language", "scriptLocation", "job-run-id",
             "enable-job-insights", "enable-auto-scaling", "enable-s3-parquet-optimized-committer",
             "additional-python-modules", "SECURITY_CONFIGURATION", "encryption-type",
+            "internal-lib-urls", "glue-di-packages-correlation-ids", "tenant-internal",
         ):
             parser.add_argument("--" + flag, nargs="?", dest="_glue")
     return parser.parse_args()
