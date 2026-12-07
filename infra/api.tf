@@ -1,10 +1,22 @@
-
 variable "api_data_settings" {
   description = "Non-secret dataset verification flags and coverage."
   type        = map(string)
-  default     = {}
-}
 
+  default = {
+    SALES_DATA_VERIFIED         = "true"
+    SALES_COVERAGE_START        = "2025-01-01"
+    SALES_COVERAGE_END          = "2026-08-31"
+    TARGET_DATA_VERIFIED        = "true"
+    PAYMENT_DATA_VERIFIED       = "true"
+    BRAND_DATA_VERIFIED         = "true"
+    CATALOG_DATA_VERIFIED       = "true"
+    SCHEDULE_DATA_VERIFIED      = "true"
+    SCHEDULE_SNAPSHOT_DATE      = "2026-08-31"
+    STORE_ACTIVE_STATUS         = "A"
+    STORE_CLOSED_STATUS         = "C"
+    SCHEDULE_WEEKDAY_CONVENTION = "iso"
+  }
+}
 module "api" {
   source          = "./modules/api"
   proyecto        = var.proyecto
