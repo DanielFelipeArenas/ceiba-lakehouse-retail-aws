@@ -26,7 +26,7 @@ class DataUnavailable(Exception):
     pass
 
 
-def validate_data_readiness(params, cursor):
+def get_sales_coverage(cursor):
     if os.getenv("SALES_DATA_VERIFIED") != "true":
         raise DataUnavailable()
 
@@ -77,6 +77,15 @@ def validate_data_readiness(params, cursor):
 
     except (ValueError, TypeError):
         raise DataUnavailable()
+
+    if coverage_start > coverage_end:
+        raise DataUnavailable()
+
+    return coverage_start, coverage_end
+
+
+def validate_data_readiness(params, cursor):
+    coverage_start, coverage_end = get_sales_coverage(cursor)
 
     if (
         params["startDate"] < coverage_start

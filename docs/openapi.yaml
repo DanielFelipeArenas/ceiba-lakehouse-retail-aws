@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Ceiba Sales Dashboard API
-  version: 1.0.3
+  version: 1.0.4
   description: 'Ceiba public aggregate KPI API, based on the published serving model in Neon.
     Next.js on Vercel calls API Gateway HTTP API, which invokes Lambda api_kpis; Lambda reads Neon PostgreSQL
     schema dw using a read-only role, TLS (sslmode=require) and credentials retrieved at runtime from
@@ -640,7 +640,7 @@ paths:
         name then ID. storeFormat ID equals stored formato. Derive department ID from validated five-digit
         DANE municipality code; omit invalid codes. Return full source catalog, not only stores with sales.
         Channels are a global catalog; do not infer store-channel associations. No synthetic all value. Conflicting labels for a single code must be resolved by data-quality
-        rules, not duplicated in options.
+        rules, not duplicated in options. salesCoverage reports the published sales date bounds, or null when sales are unverified or coverage is unavailable. Bounds do not certify continuity.
       responses:
         '200':
           description: Successful query
@@ -658,6 +658,9 @@ paths:
                   summary: Illustrative demo payload; not a live query or necessarily a complete dataset
                   value:
                     data:
+                      salesCoverage:
+                        startDate: '2025-01-01'
+                        endDate: '2026-08-31'
                       zones:
                       - id: DEMO1
                         name: Central
@@ -1129,7 +1132,21 @@ components:
       - departments
       - storeFormats
       - channels
+      - salesCoverage
       properties:
+        salesCoverage:
+          type: object
+          nullable: true
+          required:
+          - startDate
+          - endDate
+          properties:
+            startDate:
+              type: string
+              format: date
+            endDate:
+              type: string
+              format: date
         zones:
           type: array
           items:
