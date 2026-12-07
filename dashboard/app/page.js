@@ -1,12 +1,13 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import LocalSalesSummary from "./LocalSalesSummary";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { salesQuery, useDashboardQuery } from "./dashboardApi";
 import PaymentsByMethod from "./PaymentsByMethod";
 import SalesByChannel from "./SalesByChannel";
 import SalesMap from "./SalesMap";
 import StorePerformance from "./StorePerformance";
-import { defaultFilters, getDashboardDemo, zoneLabels } from "./dashboardDemo";
+import DashboardRequest from "./DashboardRequest";
+import SalesTargets from "./SalesTargets";
 import styles from "./page.module.css";
 
 const ProductSales = lazy(() => import("./ProductSales"));
@@ -18,60 +19,16 @@ const decimalFormat = new Intl.NumberFormat("es-CO", {
   maximumFractionDigits: 1,
 });
 
-const demoStores = getDashboardDemo().eligibleStores;
-
-const departmentNames = Object.fromEntries(
-  demoStores.map((store) => [store.departmentId, store.department])
-);
-
-const storeFormats = [...new Set(demoStores.map((store) => store.storeFormat))];
-
-const filterFields = [
-  {
-    key: "month",
-    label: "Periodo",
-    options: [
-      ["2026-06", "Junio de 2026"],
-      ["2026-07", "Julio de 2026"],
-    ],
-  },
-  {
-    key: "zoneId",
-    label: "Zona comercial",
-    options: [["all", "Todas las zonas"], ...Object.entries(zoneLabels)],
-  },
-  {
-    key: "departmentId",
-    label: "Departamento",
-    options: [["all", "Todos"], ...Object.entries(departmentNames)],
-  },
-  {
-    key: "storeFormat",
-    label: "Formato de tienda",
-    options: [
-      ["all", "Todos los formatos"],
-      ...storeFormats.map((format) => [format, format]),
-    ],
-  },
-  {
-    key: "channelId",
-    label: "Canal",
-    options: [
-      ["all", "Todos los canales"],
-      ["TIE", "Tienda física"],
-      ["ECO", "Comercio electrónico (web)"],
-      ["APP", "Aplicación móvil"],
-      ["DOM", "Domicilios por teléfono"],
-    ],
-  },
+const defaultFilters = {month:"",zoneId:"all",departmentId:"all",storeFormat:"all",channelId:"all"};
+const catalogFields = [
+  ["zoneId", "Zona comercial", "zones", "Todas las zonas"],
+  ["departmentId", "Departamento", "departments", "Todos"],
+  ["storeFormat", "Formato de tienda", "storeFormats", "Todos los formatos"],
+  ["channelId", "Canal", "channels", "Todos los canales"],
 ];
-
-const emptyMessages = {
-  "no-stores":
-    "Ninguna tienda coincide con la zona, el departamento y el formato seleccionados.",
-  "no-period-data": "No hay ventas de ejemplo para este periodo.",
-  "no-sales": "No hay ventas para esta combinación de filtros.",
-};
+function catalogValid(data) {
+  return data != null && catalogFields.every(([, , field]) => Array.isArray(data[field]) && data[field].every(row=>row && typeof row.id==="string" && row.id.trim() && (row.name==null || typeof row.name==="string")));
+}
 
 function pesos(value) {
   return `$${integerFormat.format(Math.round(value))}`;
@@ -99,63 +56,40 @@ function CeibaBrand() {
   );
 }
 
-function DashboardFilters({ filters, onChange, onReset }) {
-  const changed = filterFields.some(
-    ({ key }) => filters[key] !== defaultFilters[key]
-  );
+const monthLabel = new Intl.DateTimeFormat("es-CO", { month: "long", year: "numeric", timeZone: "UTC" });
+function publishedMonths(coverage) {
+  const start = coverage?.startDate;
+  const end = coverage?.endDate;
+  if (![start, end].every(value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) || start > end) return [];
+  const first = new Date(`${start}T00:00:00Z`);
+  const last = new Date(`${end}T00:00:00Z`);
+  if (!Number.isFinite(first.getTime()) || !Number.isFinite(last.getTime()) || first.toISOString().slice(0,10) !== start || last.toISOString().slice(0,10) !== end) return [];
+  if (first.getUTCDate() !== 1) first.setUTCMonth(first.getUTCMonth()+1, 1);
+  const months = [];
+  while (first <= last && months.length < 1200) {
+    const next = new Date(first);
+    next.setUTCMonth(next.getUTCMonth()+1, 1);
+    if (new Date(next.getTime()-86400000) > last) break;
+    months.push([first.toISOString().slice(0,7), monthLabel.format(first)]);
+    first.setTime(next.getTime());
+  }
+  return months.reverse();
+}
 
-  const selectionLabel = filterFields
-    .filter(({ key }) => filters[key] !== "all")
-    .map(({ key, options }) => options.find(([id]) => id === filters[key])?.[1])
-    .join(" · ");
-
-  return (
-    <div>
-      <div
-        className={styles.filterBar}
-        role="group"
-        aria-label="Filtros de ventas"
-      >
-        {filterFields.map(({ key, label, options }) => (
-          <label key={key} className={styles.filterField}>
-            <span>{label}</span>
-            <select
-              value={filters[key]}
-              onChange={(event) => onChange(key, event.target.value)}
-            >
-              {options.map(([value, text]) => (
-                <option key={value} value={value}>
-                  {text}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-
-      {changed && (
-        <div
-          className={styles.panelNote}
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "baseline",
-            gap: "0.25rem 0.75rem",
-            margin: "0.3rem 0 0",
-          }}
-        >
-          <span>{selectionLabel}</span>
-          <button
-            type="button"
-            className={styles.departmentLink}
-            onClick={onReset}
-          >
-            Restablecer filtros
-          </button>
-        </div>
-      )}
+function DashboardFilters({ filters, onChange, onReset, request, months }) {
+  const valid = catalogValid(request.data);
+  const fields = [{key:"month",label:"Periodo",options:months}, ...catalogFields.map(([key,label,field,allLabel])=>({key,label,options:[["all",allLabel],...(valid?request.data[field].map(row=>[row.id,row.name || row.id]):[])]}))];
+  for (const field of fields) {
+    if (!field.options.some(([id]) => id === filters[field.key])) field.options.push([filters[field.key], filters[field.key]]);
+  }
+  const changed = fields.some(({key})=>filters[key]!== (key === "month" ? months[0][0] : defaultFilters[key]));
+  return <div>
+    <div className={styles.filterBar} role="group" aria-label="Filtros de ventas">
+      {fields.map(({key,label,options})=><label key={key} className={styles.filterField}><span>{label}</span><select value={filters[key]} disabled={key!=="month"&&!valid} onChange={e=>onChange(key,e.target.value)}>{options.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>)}
     </div>
-  );
+    {!valid&&<p role="status" className={styles.panelNote}>{request.loading?"Cargando catálogo de filtros…":request.error||"Catálogo no disponible."}{!request.loading&&<> {" "}<button type="button" className={styles.departmentLink} onClick={request.retry}>Reintentar catálogo</button></>}</p>}
+    {changed&&<button type="button" className={styles.departmentLink} onClick={onReset}>Restablecer filtros</button>}
+  </div>;
 }
 
 function SalesCards({ summary, loading = false }) {
@@ -248,135 +182,88 @@ function DeferredPanel({ title, children }) {
   );
 }
 
+const isMoney = value => typeof value === "number" && Number.isFinite(value);
+const optionalMoney = value => value === null || isMoney(value);
+const isText = value => typeof value === "string" && value.length > 0;
+const validProductRows = rows => Array.isArray(rows) && rows.every(row=>row && (row.name===null||isText(row.name))&&isMoney(row.netSales));
+function RankingPanel({ filters, onDepartmentChange }) {
+  const request = useDashboardQuery("/v1/kpis/store-ranking", salesQuery(filters));
+  const rows = request.data;
+  const valid = Array.isArray(rows) && rows.every(row=>row && isText(row.storeId) && isText(row.storeName) && isMoney(row.netSales) && optionalMoney(row.salesTarget) && optionalMoney(row.achievementPercent));
+  const ranking = valid ? rows.map(row=>({id:row.storeId,name:row.storeName,departmentId:row.departmentId,department:row.departmentName??"Sin identificar",sales:row.netSales,target:row.salesTarget,achievementPercent:row.achievementPercent})) : [];
+  return <DashboardRequest title="Desempeño de tiendas" request={request} valid={valid}><StorePerformance ranking={ranking} channelSelected={filters.channelId!=="all"} onDepartmentChange={onDepartmentChange} /></DashboardRequest>;
+}
+function MixPanels({ filters }) {
+  const request = useDashboardQuery("/v1/kpis/sales-mix",salesQuery(filters));
+  const data = request.data;
+  const validChannels = Array.isArray(data?.byChannel) && data.byChannel.every(row=>row && isText(row.channelId) && isText(row.channelName) && isMoney(row.netSales) && Array.isArray(row.byDepartment) && row.byDepartment.every(part=>part && isMoney(part.netSales)));
+  return <>
+    <DashboardRequest title="Ventas por canal" request={request} valid={validChannels}><SalesByChannel rows={data?.byChannel} /></DashboardRequest>
+    <DashboardRequest title="Medios de pago" request={request} valid={data?.paymentDataStatus==="available"&&Array.isArray(data?.byPaymentMethod)&&data.byPaymentMethod.every(row=>row && isText(row.paymentMethodId) && isText(row.paymentMethodName) && isMoney(row.paidAmount))}><PaymentsByMethod rows={data?.byPaymentMethod} /></DashboardRequest>
+  </>;
+}
+function MapPanel({ filters }) {
+  const request = useDashboardQuery("/v1/kpis/sales-map",{...salesQuery(filters),groupBy:"municipality"});
+  return <DashboardRequest title="Ventas por municipio" request={request} valid={Array.isArray(request.data?.items)&&isMoney(request.data.unmappedNetSales)&&request.data.items.every(row=>row && isText(row.geographyId)&&isText(row.geographyName)&&isMoney(row.netSales)&&optionalMoney(row.latitude)&&optionalMoney(row.longitude))}><SalesMap items={request.data?.items} unmappedNetSales={request.data?.unmappedNetSales} /></DashboardRequest>;
+}
+function ProductsPanel({ filters }) {
+  const request = useDashboardQuery("/v1/kpis/products",{...salesQuery(filters),limit:5});
+  return <DashboardRequest title="Productos" request={request} valid={validProductRows(request.data?.topCategories)&&validProductRows(request.data?.topBrands)&&optionalMoney(request.data?.privateLabelSharePercent)&&request.data?.brandDataStatus==="available"&&request.data?.privateLabelDataStatus==="available"}><ProductSales data={request.data} /></DashboardRequest>;
+}
+function TimePanel({ filters }) {
+  const request = useDashboardQuery("/v1/kpis/sales-by-time",salesQuery(filters));
+  const valid = Array.isArray(request.data)&&request.data.every(row=>row&&isText(row.storeId)&&isText(row.storeName)&&isMoney(row.netSales)&&["regular","holiday"].includes(row.dayType)&&Number.isInteger(row.hour)&&row.hour>=0&&row.hour<=23&&Number.isInteger(row.dayOfWeek)&&row.dayOfWeek>=1&&row.dayOfWeek<=7);
+  return <DashboardRequest title="Ventas por día y hora" request={request} valid={valid}><SalesByTime rows={request.data} month={filters.month} /></DashboardRequest>;
+}
 export default function SalesDashboardPage() {
-  const [filters, setFilters] = useState(defaultFilters);
-  const data = useMemo(() => getDashboardDemo(filters), [filters]);
-
-  function changeFilter(key, value) {
-    setFilters((current) => ({ ...current, [key]: value }));
+  const catalog = useDashboardQuery("/v1/kpis/filter-options", {}, 60000);
+  const months = publishedMonths(catalog.data?.salesCoverage);
+  if (!catalogValid(catalog.data) || !months.length) {
+    return <div className={styles.page}><main className={styles.dashboard}>
+      <header className={styles.header}><CeibaBrand /><h1>Tablero de ventas</h1></header>
+      <section className={styles.panel} aria-busy={catalog.loading}>
+        <h2>Periodos publicados</h2>
+        <p role="status">{catalog.loading ? "Cargando periodos disponibles…" : catalog.error || "No hay meses completos de ventas publicados o la API aún no informa su cobertura."}</p>
+        {!catalog.loading && <button type="button" className={styles.departmentLink} onClick={catalog.retry}>Actualizar periodos</button>}
+      </section>
+    </main></div>;
   }
+  return <DashboardContent catalog={catalog} months={months} />;
+}
 
-  const hasSales = data.status === "ready";
-  const channelSelected = filters.channelId !== "all";
-  const departmentName = departmentNames[filters.departmentId] ?? "all";
-  const storeSelectionKey = data.ranking.map((store) => store.id).join("-");
-
-  const useLocalSummary =
-    process.env.NODE_ENV === "development" &&
-    filters.month === defaultFilters.month &&
-    filters.zoneId === "all" &&
-    filters.storeFormat === "all" &&
-    !channelSelected;
-
-  return (
-    <div className={styles.page}>
-      <main className={styles.dashboard}>
-        <header className={styles.header}>
-          <CeibaBrand />
-          <h1>Tablero de ventas</h1>
-        </header>
-
-        <DashboardFilters
-          filters={filters}
-          onChange={changeFilter}
-          onReset={() => setFilters(defaultFilters)}
-        />
-
-        {hasSales ? (
-          useLocalSummary ? (
-            <LocalSalesSummary
-              key={departmentName}
-              department={departmentName}
-              loadingView={<SalesCards loading />}
-              renderCards={(summary) => <SalesCards summary={summary} />}
-            />
-          ) : (
-            <SalesCards summary={data.summary} />
-          )
-        ) : (
-          <p role="status" className={styles.notice}>
-            {emptyMessages[data.status]}
-          </p>
-        )}
-
-        <div className={`${styles.overviewGrid} report-layout`}>
-          {hasSales && (
-            <div className="report-column">
-              <div className="ranking-block">
-                <StorePerformance
-                  ranking={data.ranking}
-                  channelSelected={channelSelected}
-                  onDepartmentChange={(id) => changeFilter("departmentId", id)}
-                />
-              </div>
-
-              <div className="channels-block">
-                <SalesByChannel rows={data.channels} />
-                {channelSelected && (
-                  <p className={styles.panelNote}>
-                    Porcentaje sobre las ventas de la selección actual.
-                  </p>
-                )}
-              </div>
-
-              <div className="payments-block">
-                <PaymentsByMethod rows={data.payments} />
-                {channelSelected && (
-                  <p className={styles.panelNote}>
-                    Pagos estimados según la participación del canal en las
-                    ventas de cada tienda.
-                  </p>
-                )}
-              </div>
-
-              <div className="time-block">
-                <DeferredPanel title="Ventas por día y hora">
-                  <SalesByTime
-                    key={storeSelectionKey}
-                    stores={data.ranking}
-                    rows={data.times}
-                  />
-                </DeferredPanel>
-                {channelSelected && (
-                  <p className={styles.panelNote}>
-                    Ventas por día y hora estimadas según la participación
-                    del canal en cada tienda.
-                  </p>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="report-column">
-            {hasSales && (
-              <div className="map-block">
-                <SalesMap stores={data.ranking} />
-              </div>
-            )}
-
-            {hasSales && (
-              <div className="products-block">
-                <DeferredPanel title="Productos">
-                  <ProductSales rows={data.products} />
-                </DeferredPanel>
-                {channelSelected && (
-                  <p className={styles.panelNote}>
-                    Distribución de productos estimada por canal.
-                  </p>
-                )}
-              </div>
-            )}
-
-            <div className="hours-block">
-              <DeferredPanel title="Tiendas abiertas">
-                <OpenStores stores={data.eligibleStores} />
-              </DeferredPanel>
-            </div>
-          </div>
+function DashboardContent({ catalog, months }) {
+  const [selection,setFilters] = useState(defaultFilters);
+  const filters = {...selection, month: months.some(([id]) => id === selection.month) ? selection.month : months[0][0]};
+  const [showTargets,setShowTargets] = useState(false);
+  const summaryRequest = useDashboardQuery("/v1/kpis/sales-summary",salesQuery(filters));
+  const summary = summaryRequest.data;
+  const summaryValid = summary !== null && typeof summary === "object" && !Array.isArray(summary) && ["netSales","invoiceCount","averageTicket","unitsPerTicket"].every(key=>Object.hasOwn(summary,key)&&(summary[key]===null||Number.isFinite(summary[key])));
+  function changeFilter(key,value) {
+    if (key === "channelId") setShowTargets(false);
+    setFilters(current=>({...current,[key]:key === "month" && value === months[0][0] ? "" : value}));
+  }
+  return (<div className={styles.page}><main className={styles.dashboard}>
+    <header className={styles.header}><CeibaBrand /><h1>Tablero de ventas</h1></header>
+    <DashboardFilters filters={filters} onChange={changeFilter} onReset={()=>{setFilters(defaultFilters);}} request={catalog} months={months} />
+    <p className={styles.panelNote}>Cobertura publicada: {catalog.data.salesCoverage.startDate} a {catalog.data.salesCoverage.endDate} · <button type="button" className={styles.departmentLink} onClick={catalog.retry}>Actualizar periodos</button></p>
+    <SalesCards summary={summaryValid?summary:null} loading={summaryRequest.loading} />
+    {(summaryRequest.error||(!summaryRequest.loading&&!summaryValid))&&<div role="status" className={styles.notice}><p>{summaryRequest.error||"La API devolvió un formato de indicadores no reconocido."}</p><button type="button" className={styles.departmentLink} onClick={summaryRequest.retry}>Reintentar</button></div>}
+    <div className={`${styles.overviewGrid} report-layout`}>
+      <div className="report-column">
+        <div className="ranking-block"><RankingPanel filters={filters} onDepartmentChange={id=>changeFilter("departmentId",id)} />
+          {filters.channelId==="all"&&<details onToggle={e=>setShowTargets(e.currentTarget.open)}><summary>Ver todas las metas mensuales</summary>{showTargets&&<SalesTargets filters={filters} />}</details>}
         </div>
-
-        <footer className={styles.footer}>Cifras de ejemplo · Ceiba</footer>
-      </main>
+        <div className="channels-block"><MixPanels filters={filters} /></div>
+        <div className="time-block"><DeferredPanel title="Ventas por día y hora"><TimePanel filters={filters} /></DeferredPanel></div>
+      </div>
+      <div className="report-column">
+        <div className="map-block"><MapPanel filters={filters} /></div>
+        <div className="products-block"><DeferredPanel title="Productos"><ProductsPanel filters={filters} /></DeferredPanel></div>
+        <div className="hours-block"><DeferredPanel title="Tiendas abiertas"><OpenStores filters={filters} /></DeferredPanel></div>
+      </div>
+    </div>
+    <footer className={styles.footer}>Ceiba · Indicadores de la API</footer>
+  </main>
 
       <style jsx>{`
         .report-layout {
@@ -387,6 +274,11 @@ export default function SalesDashboardPage() {
           display: grid;
           min-width: 0;
           align-content: start;
+          gap: var(--gap);
+        }
+
+        .channels-block {
+          display: grid;
           gap: var(--gap);
         }
 

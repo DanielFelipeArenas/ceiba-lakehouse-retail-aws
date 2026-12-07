@@ -22,6 +22,7 @@ export default function StorePerformance({ ranking, channelSelected, onDepartmen
           : "Ranking por ventas y cumplimiento de la meta mensual"}
       </p>
 
+      {ranking.length === 0 && <p role="status" className={styles.panelNote}>Sin ventas para esta selección.</p>}
       <div
         className={styles.tableScroll}
         tabIndex={0}
@@ -53,6 +54,7 @@ export default function StorePerformance({ ranking, channelSelected, onDepartmen
                     type="button"
                     className={styles.departmentLink}
                     onClick={() => onDepartmentChange(store.departmentId)}
+                    disabled={!store.departmentId}
                     aria-label={`Filtrar por ${store.department}`}
                   >
                     {store.department}
@@ -77,7 +79,7 @@ export default function StorePerformance({ ranking, channelSelected, onDepartmen
                             <div
                               className={styles.targetFill}
                               style={{
-                                width: `${Math.min(100, store.achievementPercent)}%`,
+                                width: `${Math.max(0, Math.min(100, store.achievementPercent))}%`,
                                 backgroundColor: getDepartmentColor(store.departmentId).fill,
                               }}
                             />

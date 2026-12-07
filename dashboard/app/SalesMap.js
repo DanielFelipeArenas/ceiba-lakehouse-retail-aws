@@ -13,54 +13,22 @@ const currency = new Intl.NumberFormat("es-CO", {
 });
 
 function markerRadius(sales) {
-  return Math.max(5, Math.sqrt(Math.max(0, sales) / 10000000) * 21);
+  return Math.max(5, Math.min(45, Math.sqrt(Math.max(0, sales) / 10000000) * 21));
 }
 
-function groupMunicipalities(stores) {
-  const groups = new Map();
-
-  for (const store of stores) {
-    const key = `${store.department}/${store.municipality}`;
-    let point = groups.get(key);
-
-    if (!point) {
-      point = {
-        key,
-        name: store.municipality,
-        department: store.department,
-        departmentId: store.departmentId,
-        latitude: null,
-        longitude: null,
-        sales: 0,
-      };
-
-      groups.set(key, point);
-    }
-
-    point.sales += store.sales;
-
-    if (
-      Number.isFinite(store.latitude) &&
-      Number.isFinite(store.longitude) &&
-      Math.abs(store.latitude) <= 90 &&
-      Math.abs(store.longitude) <= 180
-    ) {
-      point.latitude = store.latitude;
-      point.longitude = store.longitude;
-    }
-  }
-
-  return [...groups.values()].sort(
-    (first, second) => second.sales - first.sales
-  );
-}
-
-export default function SalesMap({ stores }) {
+export default function SalesMap({ items, unmappedNetSales }) {
   const containerRef = useRef(null);
   const [engine, setEngine] = useState(null);
   const [failed, setFailed] = useState(false);
-
-  const points = useMemo(() => groupMunicipalities(stores), [stores]);
+  const points = useMemo(() => items.map(item => ({
+    key: item.geographyId,
+    name: item.geographyName,
+    department: item.departmentName ?? "Departamento sin identificar",
+    departmentId: item.departmentId,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    sales: item.netSales,
+  })), [items]);
 
   const visibleDepartments = useMemo(() => {
     const departments = new Map();
@@ -127,7 +95,7 @@ export default function SalesMap({ stores }) {
     const coordinates = [];
 
     for (const point of points) {
-      if (point.latitude == null || point.longitude == null) continue;
+      if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) || Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180) continue;
 
       const position = [point.latitude, point.longitude];
       const color = getDepartmentColor(point.departmentId);
@@ -213,6 +181,9 @@ export default function SalesMap({ stores }) {
           </li>
         ))}
       </ul>
+      {points.length === 0 && <p className={styles.panelNote}>Sin ventas por municipio para esta selección.</p>}
+      {unmappedNetSales !== 0 && <p className={styles.panelNote}>Ventas sin municipio identificado: {currency.format(unmappedNetSales)}</p>}
+      <p className={styles.panelNote}>Ubicaciones representativas de tiendas, no centroides municipales.</p>
     </section>
   );
 }
