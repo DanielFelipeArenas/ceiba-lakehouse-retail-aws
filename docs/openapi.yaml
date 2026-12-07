@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Ceiba Sales Dashboard API
-  version: 1.0.2
-  description: 'Ceiba public aggregate KPI API, based on the serving DDL supplied on 2026-12-01 and the confirmed current weekly schedule snapshot in Neon.
+  version: 1.0.3
+  description: 'Ceiba public aggregate KPI API, based on the published serving model in Neon.
     Next.js on Vercel calls API Gateway HTTP API, which invokes Lambda api_kpis; Lambda reads Neon PostgreSQL
     schema dw using a read-only role, TLS (sslmode=require) and credentials retrieved at runtime from
     Secrets Manager. Infrastructure is managed with Terraform. Restrict CORS to the deployed frontend
@@ -16,6 +16,9 @@ info:
     selections within verified loaded coverage return 200 with zero totals, empty arrays and null undefined
     ratios. An unloaded or unverified required dataset is not an empty result: return 503. Never estimate
     missing information or use demo data as live data. AWS-generated errors may have a native envelope.
+    Sales coverage is bounded by the minimum and maximum sales date keys and dw.control_publicacion.fecha_corte.
+    Readiness flags remain required; date bounds alone do not prove uninterrupted coverage or future publication quality.
+    Opening status is an estimate from the latest published weekly schedule, not live monitoring.
     DDL alignment does not certify loaded data, ETL semantics or deployment.'
 paths:
   /v1/kpis/sales-summary:
@@ -92,6 +95,7 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
         - dw.agg_tickets_hora_canal
         - dw.dim_fecha
         - dw.dim_tienda
@@ -169,6 +173,7 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
         - dw.agg_tickets_hora_canal
         - dw.fact_metas
         - dw.dim_fecha
@@ -252,6 +257,8 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
+        - dw.agg_tickets_hora_canal
         - dw.agg_ventas_dia
         - dw.agg_pagos_dia_canal
         - dw.dim_medio_pago
@@ -315,6 +322,8 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
+        - dw.agg_tickets_hora_canal
         - dw.fact_metas
         - dw.agg_ventas_dia
         - dw.dim_fecha
@@ -385,6 +394,8 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
+        - dw.agg_tickets_hora_canal
         - dw.agg_ventas_dia
         - dw.dim_fecha
         - dw.dim_tienda
@@ -461,6 +472,8 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
+        - dw.agg_tickets_hora_canal
         - dw.agg_ventas_dia
         - dw.agg_marcas_dia
         - dw.dim_fecha
@@ -528,6 +541,7 @@ paths:
       x-serving-model:
         status: supported-by-ddl; data verification pending
         tables:
+        - dw.control_publicacion
         - dw.agg_tickets_hora_canal
         - dw.dim_hora
         - dw.dim_fecha
@@ -544,23 +558,18 @@ paths:
       operationId: getOpenStatus
       description: >-
         Independent of the sales period and channel; only store/geography/format filters and asOf apply.
-        Channels are a global catalog, not a store-level association; reject channelId for this endpoint.
-        Convert asOf (default current instant) to America/Bogota. Only the current Colombian calendar
-        date is supported; reject other dates with 400 (UNSUPPORTED_DATE). A same-day time override
-        evaluates the currently loaded weekly snapshot, not historical operational state.
-        The loader must select only the currently valid source schedule per store and weekday from
-        retail.horario_tienda and publish it to dw.dim_tienda_horario. The API reads dw only, not OLTP.
-        Apply the weekday schedule equally on holidays and non-holidays; no holiday-specific hours exist.
-        Evaluate previous-day overnight intervals from the loaded weekly snapshot where applicable;
-        this is not a reconstruction of historical schedules. Opening is inclusive and closing exclusive.
-        es_24h=true indicates a full local day. Equal opening and closing times without es_24h are
-        ambiguous unless source semantics establish their meaning. Apply store opening/closure dates
-        and operational status according to verified source semantics. Return unknown for an individual
-        store when applicable hours or status cannot be established from otherwise available data.
-        Return applicable hours as local HH:mm (null where unknown). Sort by storeName then storeId;
-        no sales are required for inclusion. Return 503 if the current schedule snapshot is not loaded
-        or its currency cannot be established. Historical/future date support requires a temporal
-        serving model and is outside this version.
+        Reject channelId because channels are a global catalog. Convert asOf to America/Bogota;
+        only the current Colombian date is supported (400 UNSUPPORTED_DATE otherwise).
+        Evaluate the requested time using the latest published weekly schedule selected at the Gold
+        cutoff, not real-time operational state. Return scheduleSnapshotDate from dw.control_publicacion
+        and isEstimated=true. The API reads DW only. Use weekly hours equally on holidays and regular days.
+        Opening is inclusive and closing exclusive; consider prior-day overnight intervals.
+        es_24h=true means full-day service. Both hours null with es_24h=false is treated as a day without
+        service, an operational inference from source data. Partial or ambiguous schedules remain unknown
+        when status cannot be established. A and C are configured as active and closed based on source
+        evidence; other administrative states remain unknown unless opening/closure dates establish closure.
+        Return 503 if schedule readiness, configuration or publication is missing, or the cutoff is in the future.
+        Historical and future date queries are unsupported. Sort by storeName then storeId.
       parameters:
       - $ref: '#/components/parameters/departmentId'
       - $ref: '#/components/parameters/zoneId'
@@ -585,6 +594,8 @@ paths:
                   value:
                     data:
                       asOf: '2026-12-01T10:00:00-05:00'
+                      scheduleSnapshotDate: '2026-08-31'
+                      isEstimated: true
                       stores:
                       - storeId: '1'
                         storeName: Tunja
@@ -608,16 +619,17 @@ paths:
       tags:
       - Stores
       x-serving-model:
-        status: current-weekly-snapshot-supported; loader-and-runtime-verification-pending
+        status: published-weekly-snapshot-estimate; runtime-verification-pending
         tables:
+        - dw.control_publicacion
         - dw.dim_tienda
         - dw.dim_tienda_horario
         pending:
-        - Verify that the loader selects only the currently valid schedule per store and weekday and refreshes it as validity changes.
-        - Confirm weekday encoding, operational status values and freshness evidence before enabling the endpoint.
+        - Verify published schedule estimates against deployed API responses.
+        - Source evidence supports ISO weekdays and no-service days; explicit business definitions remain unconfirmed.
         - Historical schedules remain in the source and are outside this API version.
         mapping:
-          status: dim_tienda.estado, fecha_apertura, fecha_cierre plus current weekly dim_tienda_horario snapshot
+          status: dim_tienda.estado, fecha_apertura, fecha_cierre plus published weekly dim_tienda_horario snapshot
           opensAt: applicable schedule opening time
           closesAt: applicable schedule closing time
           isOpen24Hours: applicable schedule full-day flag
@@ -799,7 +811,7 @@ components:
       schema:
         type: string
         format: date-time
-      description: RFC 3339 instant with offset or Z; omit to use the current server instant. Only the current America/Bogota calendar date is supported; a time override evaluates the current weekly snapshot, not history.
+      description: RFC 3339 instant with offset or Z; omit to use the current server instant. Only the current America/Bogota calendar date is supported; a time override estimates status using the latest published weekly snapshot, not history.
   responses:
     InvalidRequest:
       description: Invalid query
@@ -1032,11 +1044,22 @@ components:
       type: object
       required:
       - asOf
+      - scheduleSnapshotDate
+      - isEstimated
       - stores
       properties:
         asOf:
           type: string
           format: date-time
+        scheduleSnapshotDate:
+          type: string
+          format: date
+          description: Gold cutoff used to select the published weekly schedule.
+        isEstimated:
+          type: boolean
+          enum:
+          - true
+          description: Status is estimated from published schedules, not live monitoring.
         stores:
           type: array
           items:
@@ -1098,7 +1121,7 @@ components:
                 enum:
                 - weekly
                 - unknown
-                description: weekly identifies the currently loaded weekly schedule snapshot; unknown when no applicable schedule can be established.
+                description: weekly identifies the latest published weekly schedule snapshot; unknown when no applicable schedule can be established.
     FilterOptions:
       type: object
       required:
@@ -1351,7 +1374,7 @@ components:
           - unavailable
 x-serving-model:
   schema: dw
-  source: 001_esquema_dw.sql
+  source: sql/dw/001_dw_schema.sql and sql/dw/004_publication_control.sql
   status: endpoints aligned with supplied DDL; loader and runtime verification pending
   idMapping:
     storeId: dim_tienda.cod_tienda (not tienda_sk)
@@ -1364,15 +1387,15 @@ x-serving-model:
     departmentId: first two digits of validated municipality DANE code; preserve leading zeros
   preconditions:
   - Confirm the final DDL has been applied and the required tables loaded; distinguish verified covered
-    periods with no activity from missing loads using pipeline readiness/coverage evidence (not defined
-    in this DDL).
+    periods with no activity from missing loads using readiness flags, actual sales date bounds and the
+    committed publication cutoff. Date bounds alone do not establish continuity.
   - Confirm Gold ETL counts each eligible invoice once across date/store/hour/channel partitions, defines
     eligible sales and consistent net sales/units, and reconciles category, brand, ticket and payment
     aggregates. Do not join category rows to tickets or payments.
   - Confirm valid DANE codes (five digits), operational store status values, schedule weekday convention
     and local hour semantics with the data producer. Confirm store-level coordinates and monthly target
     definitions.
-  - Verify current weekly schedule selection, refresh and freshness evidence in the serving loader; no historical schedule queries in this version.
+  - Verify weekly schedule selection at the published cutoff and disclose its reference date; no historical schedule queries in this version.
   - Confirm the Terraform API module, region, actual frontend origin, Neon read-only role and permissions
     before deployment.
 x-infrastructure-status: Technical OpenAPI contract; not a deployable API Gateway integration template.
@@ -1392,5 +1415,5 @@ x-frontend-integration:
   time: Use storeId strings and grouped netSales; do not generate fake sales cells.
   map: Use geography groups and coordinateSource; label representative store locations, show unmappedNetSales
     separately.
-  openStatus: Use API status and asOf instead of demo schedules. The sales period and channel filters do
-    not apply; omit asOf for current status or supply a same-day time override. No historical or holiday-specific hours.
+  openStatus: Use API status, asOf, scheduleSnapshotDate and isEstimated instead of demo schedules. Display the cutoff and estimated status label. The sales period and channel filters do
+    not apply; omit asOf for an estimate at the current instant or supply a same-day time override. No historical or holiday-specific hours.

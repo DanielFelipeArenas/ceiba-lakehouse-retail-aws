@@ -19,22 +19,22 @@ FROM
     LEFT JOIN dw.dim_tienda_horario h USING(tienda_sk)
 WHERE
     (
-        CAST(%(departmentId) s AS TEXT) IS NULL
+        CAST(%(departmentId)s AS TEXT) IS NULL
         OR CASE
             WHEN t.cod_municipio_dane ~ '^[0-9]{5}$' THEN LEFT(t.cod_municipio_dane, 2)
-        END = %(departmentId) s
+        END = %(departmentId)s
     )
     AND (
-        CAST(%(zoneId) s AS TEXT) IS NULL
-        OR t.cod_zona = %(zoneId) s
+        CAST(%(zoneId)s AS TEXT) IS NULL
+        OR t.cod_zona = %(zoneId)s
     )
     AND (
-        CAST(%(storeFormat) s AS TEXT) IS NULL
-        OR t.formato = %(storeFormat) s
+        CAST(%(storeFormat)s AS TEXT) IS NULL
+        OR t.formato = %(storeFormat)s
     )
     AND (
-        CAST(%(storeId) s AS TEXT) IS NULL
-        OR t.cod_tienda = %(storeId) s
+        CAST(%(storeId)s AS TEXT) IS NULL
+        OR t.cod_tienda = %(storeId)s
     )
 ORDER BY
     t.nombre,

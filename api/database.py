@@ -4,7 +4,7 @@ import os
 import boto3
 import psycopg
 from psycopg.rows import dict_row
-
+from psycopg import IsolationLevel
 
 def get_database_url():
     secret_arn = os.environ["NEON_SECRET_ARN"]
@@ -29,5 +29,7 @@ def get_connection():
     )
 
     connection.read_only = True
+
+    connection.isolation_level = IsolationLevel.REPEATABLE_READ
 
     return connection

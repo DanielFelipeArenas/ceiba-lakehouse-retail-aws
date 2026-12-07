@@ -26,20 +26,56 @@ class DataUnavailable(Exception):
     pass
 
 
-def validate_data_readiness(params):
+def validate_data_readiness(params, cursor):
     if os.getenv("SALES_DATA_VERIFIED") != "true":
         raise DataUnavailable()
 
+    cursor.execute("""
+        SELECT
+            fecha_corte
+        FROM dw.control_publicacion
+        WHERE singleton = true
+    """)
+
+    publication = cursor.fetchone()
+
+    if not publication:
+        raise DataUnavailable()
+
+    cursor.execute("""
+        SELECT
+            MIN(fecha_sk) AS first_date,
+            MAX(fecha_sk) AS last_date
+        FROM dw.agg_tickets_hora_canal
+    """)
+
+    coverage = cursor.fetchone()
+
+    if (
+        not coverage
+        or coverage["first_date"] is None
+        or coverage["last_date"] is None
+    ):
+        raise DataUnavailable()
+
     try:
+        first = str(coverage["first_date"])
+        last = str(coverage["last_date"])
+
         coverage_start = date.fromisoformat(
-            os.environ["SALES_COVERAGE_START"]
+            f"{first[:4]}-{first[4:6]}-{first[6:]}"
         )
 
         coverage_end = date.fromisoformat(
-            os.environ["SALES_COVERAGE_END"]
+            f"{last[:4]}-{last[4:6]}-{last[6:]}"
         )
 
-    except (KeyError, ValueError):
+        coverage_end = min(
+            coverage_end,
+            publication["fecha_corte"]
+        )
+
+    except (ValueError, TypeError):
         raise DataUnavailable()
 
     if (
@@ -47,7 +83,6 @@ def validate_data_readiness(params):
         or params["endDate"] > coverage_end
     ):
         raise DataUnavailable()
-
 
 def fetch_sales_summary(params):
     query = (
@@ -61,6 +96,7 @@ def fetch_sales_summary(params):
                 "SET LOCAL statement_timeout = '5s'"
             )
 
+            validate_data_readiness(params, cursor)
             validate_catalog_filters(cursor, params)
 
             cursor.execute(query, params)
@@ -76,8 +112,6 @@ def fetch_sales_summary(params):
 
 def get_sales_summary(event):
     params = validate_sales_filters(event)
-
-    validate_data_readiness(params)
 
     data = fetch_sales_summary(params)
 
@@ -117,6 +151,8 @@ def fetch_store_ranking(params):
                 "SET LOCAL statement_timeout = '5s'"
             )
 
+            validate_data_readiness(params, cursor)
+
             validate_catalog_filters(cursor, params)
 
             cursor.execute(query, params)
@@ -133,8 +169,6 @@ def fetch_store_ranking(params):
 
 def get_store_ranking(event):
     params = validate_ranking_filters(event)
-
-    validate_data_readiness(params)
 
     params["targetMonth"] = get_target_month(params)
 

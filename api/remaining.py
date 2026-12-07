@@ -24,26 +24,69 @@ def require(flag):
     if os.getenv(flag) != 'true':
         raise DataUnavailable()
 
-def ready(p):
+def ready(p, cursor):
     from handler import validate_data_readiness
-    validate_data_readiness(p)
+    validate_data_readiness(p, cursor)
 
-def run(p, *names):
+def run(p, *names, include_publication=False):
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute("SET LOCAL statement_timeout = '5s'")
-            validate_catalog_filters(cur,p)
-            if p.get('storeId') is not None:
-                cur.execute('SELECT EXISTS(SELECT 1 FROM dw.dim_tienda WHERE cod_tienda=%s) AS valid',(p['storeId'],))
-                if not cur.fetchone()['valid']: raise ValueError('Unknown storeId')
-            out=[]
+            cur.execute(
+                "SET LOCAL statement_timeout = '5s'"
+            )
+
+            if "startDate" in p and "endDate" in p:
+                ready(p, cur)
+
+            validate_catalog_filters(cur, p)
+
+            if p.get("storeId") is not None:
+                cur.execute(
+                    """
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM dw.dim_tienda
+                        WHERE cod_tienda = %s
+                    ) AS valid
+                    """,
+                    (p["storeId"],)
+                )
+
+                if not cur.fetchone()["valid"]:
+                    raise ValueError("Unknown storeId")
+
+            out = []
+            publication = None
+
+            if include_publication:
+                from handler import DataUnavailable
+
+                cur.execute("""
+                    SELECT fecha_corte
+                    FROM dw.control_publicacion
+                    WHERE singleton = true
+                """)
+
+                publication = cur.fetchone()
+
+                if not publication:
+                    raise DataUnavailable()
+
             for name in names:
-                cur.execute((Q / (name+'.sql')).read_text(encoding='utf-8'),p)
+                query = (Q / (name + ".sql")).read_text(
+                    encoding="utf-8"
+                )
+
+                cur.execute(query, p)
                 out.append(cur.fetchall())
+
+            if include_publication:
+                return publication, out
+
             return out
 
 def sales_mix(event):
-    p=validate_sales_filters(event); ready(p); require('PAYMENT_DATA_VERIFIED')
+    p=validate_sales_filters(event); require('PAYMENT_DATA_VERIFIED')
     sales,payments=run(p,'mix_channels','mix_payments')
     channels={}
     for r in sales:
@@ -58,13 +101,13 @@ def sales_targets(event):
     start=date.fromisoformat(m+'-01'); end=start.replace(day=monthrange(start.year,start.month)[1])
     from urllib.parse import urlencode
     p=validate_sales_filters({'rawQueryString':urlencode(dict({k:v for k,v in p.items() if k!='month'},startDate=start,endDate=end))})
-    p['month']=m; ready(p); require('TARGET_DATA_VERIFIED')
+    p['month']=m; require('TARGET_DATA_VERIFIED')
     return success(run(p,'sales_targets')[0])
 
 def sales_map(event):
     p=validate_sales_filters(event,('groupBy',)); group=p['groupBy'] or 'municipality'
     if group not in ('municipality','department','zone'): raise ValueError('Invalid groupBy')
-    ready(p); rows=run(p,'sales_map')[0]; groups={}; unmapped=0
+    rows=run(p,'sales_map')[0]; groups={}; unmapped=0
     for r in rows:
         gid,name={'municipality':('municipalityId','municipalityName'),'department':('departmentId','departmentName'),'zone':('zoneId','zoneName')}[group]
         k=r[gid]
@@ -79,13 +122,13 @@ def sales_map(event):
 def products(event):
     p=validate_sales_filters(event,('limit',)); limit=p['limit']
     if limit is not None and (not re.fullmatch(r'[0-9]{1,4}',limit) or not 1<=int(limit)<=1000): raise ValueError('Invalid limit')
-    ready(p); require('BRAND_DATA_VERIFIED'); cats,brands,share=run(p,'product_categories','product_brands','product_share'); n=int(limit) if limit else None
+    require('BRAND_DATA_VERIFIED'); cats,brands,share=run(p,'product_categories','product_brands','product_share'); n=int(limit) if limit else None
     return success(dict(topCategories=cats[:n],topBrands=brands[:n],privateLabelSharePercent=share[0]['share'],brandDataStatus='available',privateLabelDataStatus='available'))
 
 def sales_by_time(event):
     p=validate_sales_filters(event,('storeId','dayType'))
     if p['dayType'] not in (None,'regular','holiday'): raise ValueError('Invalid dayType')
-    ready(p); return success(run(p,'sales_by_time')[0])
+    return success(run(p,'sales_by_time')[0])
 
 def filter_options(event):
     parse(event,set()); require('CATALOG_DATA_VERIFIED')
@@ -93,41 +136,260 @@ def filter_options(event):
     for r in rows: out[r['kind']].append(dict(id=r['id'],name=r['name']))
     return success(out)
 
+
 def open_status(event):
-    p=parse(event,{'departmentId','zoneId','storeFormat','storeId','asOf'})
-    if p.get('departmentId') and not re.fullmatch(r'[0-9]{2}',p['departmentId']): raise ValueError('Invalid departmentId')
-    now=datetime.now(BOGOTA); instant=now
-    if 'asOf' in p:
-        try: instant=datetime.fromisoformat(p['asOf'].replace('Z','+00:00'))
-        except ValueError: raise ValueError('Invalid asOf')
-        if instant.tzinfo is None: raise ValueError('asOf requires timezone')
-        instant=instant.astimezone(BOGOTA)
-    if instant.date()!=now.date(): return error(400,'UNSUPPORTED_DATE','Only current Colombian date is supported')
-    require('SCHEDULE_DATA_VERIFIED')
     from handler import DataUnavailable
-    if os.getenv('SCHEDULE_SNAPSHOT_DATE')!=now.date().isoformat(): raise DataUnavailable()
-    for k in ('departmentId','zoneId','storeFormat','storeId'): p.setdefault(k,None)
-    rows=run(p,'open_status')[0]; stores={}
-    for r in rows: stores.setdefault(r['storeId'],[]).append(r)
-    out=[]
-    # Source status and weekday convention must be confirmed before evaluating hours.
-    active=os.getenv('STORE_ACTIVE_STATUS'); closed=os.getenv('STORE_CLOSED_STATUS'); convention=os.getenv('SCHEDULE_WEEKDAY_CONVENTION')
+
+    p = parse(
+        event,
+        {
+            "departmentId",
+            "zoneId",
+            "storeFormat",
+            "storeId",
+            "asOf"
+        }
+    )
+
+    if p.get("departmentId") and not re.fullmatch(
+        r"[0-9]{2}", p["departmentId"]
+    ):
+        raise ValueError("Invalid departmentId")
+
+    now = datetime.now(BOGOTA)
+    instant = now
+
+    if "asOf" in p:
+        try:
+            instant = datetime.fromisoformat(
+                p["asOf"].replace("Z", "+00:00")
+            )
+        except ValueError:
+            raise ValueError("Invalid asOf")
+
+        if instant.tzinfo is None:
+            raise ValueError("asOf requires timezone")
+
+        instant = instant.astimezone(BOGOTA)
+
+    if instant.date() != now.date():
+        return error(
+            400,
+            "UNSUPPORTED_DATE",
+            "Only current Colombian date is supported"
+        )
+
+    require("SCHEDULE_DATA_VERIFIED")
+
+    active = os.getenv("STORE_ACTIVE_STATUS")
+    closed = os.getenv("STORE_CLOSED_STATUS")
+    convention = os.getenv("SCHEDULE_WEEKDAY_CONVENTION")
+
+    if (
+        not active
+        or not closed
+        or active == closed
+        or convention not in ("iso", "sunday0", "monday0")
+    ):
+        raise DataUnavailable()
+
+    for key in (
+        "departmentId",
+        "zoneId",
+        "storeFormat",
+        "storeId"
+    ):
+        p.setdefault(key, None)
+
+    publication, results = run(
+        p,
+        "open_status",
+        include_publication=True
+    )
+
+    snapshot_date = publication["fecha_corte"]
+
+    if snapshot_date is None or snapshot_date > instant.date():
+        raise DataUnavailable()
+
+    rows = results[0]
+
+    stores = {}
+
+    for row in rows:
+        stores.setdefault(row["storeId"], []).append(row)
+
+    def weekday(value):
+        if convention == "iso":
+            return value.isoweekday()
+
+        if convention == "sunday0":
+            return value.isoweekday() % 7
+
+        return value.weekday()
+
+    def no_service(schedule):
+        return (
+            schedule is not None
+            and schedule["es_24h"] is False
+            and schedule["hora_apertura"] is None
+            and schedule["hora_cierre"] is None
+        )
+
+    def valid_schedule(schedule):
+        return (
+            schedule is not None
+            and (
+                schedule["es_24h"] is True
+                or (
+                    schedule["es_24h"] is False
+                    and schedule["hora_apertura"] is not None
+                    and schedule["hora_cierre"] is not None
+                    and schedule["hora_apertura"]
+                    != schedule["hora_cierre"]
+                )
+            )
+        )
+
+    clock = instant.time()
+    out = []
+
     for records in stores.values():
-        r=records[0]; item={k:r[k] for k in ('storeId','storeName','departmentId','departmentName','zoneId','storeFormat')}; item.update(status='unknown',opensAt=None,closesAt=None,isOpen24Hours=None,scheduleSource='unknown')
-        if (r['fecha_apertura'] and instant.date()<r['fecha_apertura']) or (closed and r['estado']==closed): item['status']='closed'
-        elif active and r['estado']==active and convention in ('iso','sunday0','monday0') and not r['fecha_cierre']:
-            day=lambda d: d.isoweekday() if convention=='iso' else (d.isoweekday()%7 if convention=='sunday0' else d.weekday())
-            today=next((x for x in records if x['dia_semana']==day(instant.date())),None); prev=next((x for x in records if x['dia_semana']==day(instant.date()-timedelta(days=1))),None); clock=instant.time()
-            def valid(x): return x and (x['es_24h'] or (x['hora_apertura'] is not None and x['hora_cierre'] is not None and x['hora_apertura']!=x['hora_cierre']))
-            def overnight(x): return valid(x) and not x['es_24h'] and x['hora_apertura']>x['hora_cierre'] and clock<x['hora_cierre']
-            def show(x,status):
-                item.update(status=status,scheduleSource='weekly',isOpen24Hours=x['es_24h'],opensAt=x['hora_apertura'].strftime('%H:%M') if x['hora_apertura'] else None,closesAt=x['hora_cierre'].strftime('%H:%M') if x['hora_cierre'] else None)
-            if overnight(prev): show(prev,'open')
-            elif valid(today):
-                a,b=today['hora_apertura'],today['hora_cierre']; opened=today['es_24h'] or (a<=clock<b if a<b else clock>=a)
-                if opened or valid(prev): show(today,'open' if opened else 'closed')
+        row = records[0]
+
+        item = {
+            key: row[key]
+            for key in (
+                "storeId",
+                "storeName",
+                "departmentId",
+                "departmentName",
+                "zoneId",
+                "storeFormat"
+            )
+        }
+
+        item.update(
+            status="unknown",
+            opensAt=None,
+            closesAt=None,
+            isOpen24Hours=None,
+            scheduleSource="unknown"
+        )
+
+        def show_schedule(schedule, status):
+            opening = schedule["hora_apertura"]
+            closing = schedule["hora_cierre"]
+
+            item.update(
+                status=status,
+                scheduleSource="weekly",
+                isOpen24Hours=schedule["es_24h"],
+                opensAt=(
+                    opening.strftime("%H:%M")
+                    if opening is not None
+                    else None
+                ),
+                closesAt=(
+                    closing.strftime("%H:%M")
+                    if closing is not None
+                    else None
+                )
+            )
+
+        if (
+            row["fecha_apertura"]
+            and instant.date() < row["fecha_apertura"]
+        ):
+            item["status"] = "closed"
+
+        elif (
+            row["estado"] == closed
+            or (
+                row["fecha_cierre"]
+                and instant.date() >= row["fecha_cierre"]
+            )
+        ):
+            item["status"] = "closed"
+
+        elif row["estado"] == active:
+            today = next(
+                (
+                    schedule
+                    for schedule in records
+                    if schedule["dia_semana"]
+                    == weekday(instant.date())
+                ),
+                None
+            )
+
+            previous = next(
+                (
+                    schedule
+                    for schedule in records
+                    if schedule["dia_semana"]
+                    == weekday(
+                        instant.date() - timedelta(days=1)
+                    )
+                ),
+                None
+            )
+
+            overnight = (
+                valid_schedule(previous)
+                and not previous["es_24h"]
+                and previous["hora_apertura"]
+                > previous["hora_cierre"]
+                and clock < previous["hora_cierre"]
+                and (
+                    row["fecha_apertura"] is None
+                    or row["fecha_apertura"]
+                    <= instant.date() - timedelta(days=1)
+                )
+            )
+
+            previous_known = (
+                valid_schedule(previous)
+                or no_service(previous)
+                or row["fecha_apertura"] == instant.date()
+            )
+
+            if overnight:
+                show_schedule(previous, "open")
+
+            elif no_service(today):
+                if previous_known:
+                    show_schedule(today, "closed")
+
+            elif valid_schedule(today):
+                if today["es_24h"]:
+                    show_schedule(today, "open")
+
+                else:
+                    opening = today["hora_apertura"]
+                    closing = today["hora_cierre"]
+
+                    if opening < closing:
+                        opened = opening <= clock < closing
+                    else:
+                        opened = clock >= opening
+
+                    if opened:
+                        show_schedule(today, "open")
+                    elif previous_known:
+                        show_schedule(today, "closed")
+
         out.append(item)
-    return success(dict(asOf=instant.isoformat(),stores=out))
+
+    return success(
+        dict(
+            asOf=instant.isoformat(),
+            scheduleSnapshotDate=snapshot_date.isoformat(),
+            isEstimated=True,
+            stores=out
+        )
+    )
+
 
 EXTRA_ROUTES={
  'GET /v1/kpis/sales-mix':sales_mix,'GET /v1/kpis/sales-targets':sales_targets,
