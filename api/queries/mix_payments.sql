@@ -9,25 +9,25 @@ FROM
     JOIN dw.dim_canal c USING(canal_sk)
     JOIN dw.dim_medio_pago m USING(medio_pago_sk)
 WHERE
-    f.fecha BETWEEN %(startDate) s
-    AND %(endDate) s
+    f.fecha BETWEEN %(startDate)s
+    AND %(endDate)s
     AND (
-        CAST(%(departmentId) s AS TEXT) IS NULL
+        CAST(%(departmentId)s AS TEXT) IS NULL
         OR CASE
             WHEN t.cod_municipio_dane ~ '^[0-9]{5}$' THEN LEFT(t.cod_municipio_dane, 2)
-        END = %(departmentId) s
+        END = %(departmentId)s
     )
     AND (
-        CAST(%(zoneId) s AS TEXT) IS NULL
-        OR t.cod_zona = %(zoneId) s
+        CAST(%(zoneId)s AS TEXT) IS NULL
+        OR t.cod_zona = %(zoneId)s
     )
     AND (
-        CAST(%(storeFormat) s AS TEXT) IS NULL
-        OR t.formato = %(storeFormat) s
+        CAST(%(storeFormat)s AS TEXT) IS NULL
+        OR t.formato = %(storeFormat)s
     )
     AND (
-        CAST(%(channelId) s AS TEXT) IS NULL
-        OR c.cod_canal = %(channelId) s
+        CAST(%(channelId)s AS TEXT) IS NULL
+        OR c.cod_canal = %(channelId)s
     )
 GROUP BY
     1,

@@ -1,8 +1,10 @@
 
 import json
 import os
+import re
 import sys
-from datetime import date
+
+from datetime import date, datetime, time
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -14,6 +16,7 @@ sys.path.insert(
 )
 
 import handler
+import remaining
 
 
 DATES = "startDate=2026-06-01&endDate=2026-06-30"
@@ -32,12 +35,13 @@ ROUTES = {
 
 
 def invoke(route, query=""):
-    event = {
-        "routeKey": route,
-        "rawQueryString": query
-    }
-
-    return handler.lambda_handler(event, None)
+    return handler.lambda_handler(
+        {
+            "routeKey": route,
+            "rawQueryString": query
+        },
+        None
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -46,20 +50,16 @@ def reset_environment(monkeypatch):
         if name.endswith("_VERIFIED"):
             monkeypatch.delenv(name, raising=False)
 
-    monkeypatch.delenv(
+    for name in (
         "SALES_COVERAGE_START",
-        raising=False
-    )
-
-    monkeypatch.delenv(
         "SALES_COVERAGE_END",
-        raising=False
-    )
-
-    monkeypatch.delenv(
-        "NEON_SECRET_ARN",
-        raising=False
-    )
+        "SCHEDULE_SNAPSHOT_DATE",
+        "STORE_ACTIVE_STATUS",
+        "STORE_CLOSED_STATUS",
+        "SCHEDULE_WEEKDAY_CONVENTION",
+        "NEON_SECRET_ARN"
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -68,28 +68,133 @@ def verified_sales(monkeypatch):
         "SALES_DATA_VERIFIED", "true"
     )
 
+
+@pytest.fixture
+def verified_schedule(monkeypatch):
     monkeypatch.setenv(
-        "SALES_COVERAGE_START", "2026-06-01"
+        "SCHEDULE_DATA_VERIFIED", "true"
+    )
+    monkeypatch.setenv(
+        "STORE_ACTIVE_STATUS", "A"
+    )
+    monkeypatch.setenv(
+        "STORE_CLOSED_STATUS", "C"
+    )
+    monkeypatch.setenv(
+        "SCHEDULE_WEEKDAY_CONVENTION", "iso"
     )
 
-    monkeypatch.setenv(
-        "SALES_COVERAGE_END", "2026-06-30"
-    )
+
+def make_coverage_cursor(cutoff, first, last):
+    cursor = Mock()
+
+    cursor.fetchone.side_effect = [
+        {"fecha_corte": cutoff},
+        {
+            "first_date": first,
+            "last_date": last
+        }
+    ]
+
+    return cursor
+
+
+def sales_period(start, end):
+    return {
+        "startDate": date.fromisoformat(start),
+        "endDate": date.fromisoformat(end)
+    }
+
+
+def test_sales_data_not_verified():
+    cursor = Mock()
+
+    with pytest.raises(handler.DataUnavailable):
+        handler.validate_data_readiness(
+            sales_period("2026-06-01", "2026-06-30"),
+            cursor
+        )
+
+    cursor.execute.assert_not_called()
 
 
 @pytest.mark.parametrize(
-    "route,query",
-    list(ROUTES.items())
+    "cutoff,last,start,end,allowed",
+    [
+        (
+            date(2026, 8, 31), 20260831,
+            "2026-08-01", "2026-08-31", True
+        ),
+        (
+            date(2026, 8, 31), 20260831,
+            "2026-09-01", "2026-09-30", False
+        ),
+        (
+            date(2026, 9, 30), 20260930,
+            "2026-09-01", "2026-09-30", True
+        ),
+        (
+            date(2026, 9, 30), 20260915,
+            "2026-09-01", "2026-09-30", False
+        ),
+        (
+            date(2026, 8, 31), 20260930,
+            "2026-09-01", "2026-09-30", False
+        ),
+        (
+            date(2026, 8, 31), 20260831,
+            "2024-12-01", "2024-12-31", False
+        )
+    ]
 )
-def test_routes_without_verified_data(route, query):
-    response = invoke(route, query)
+def test_dynamic_coverage(
+    verified_sales,
+    cutoff,
+    last,
+    start,
+    end,
+    allowed
+):
+    cursor = make_coverage_cursor(
+        cutoff, 20250101, last
+    )
 
-    assert response["statusCode"] == 503
+    params = sales_period(start, end)
+
+    if allowed:
+        handler.validate_data_readiness(params, cursor)
+    else:
+        with pytest.raises(handler.DataUnavailable):
+            handler.validate_data_readiness(
+                params, cursor
+            )
+
+
+def test_missing_publication(verified_sales):
+    cursor = Mock()
+    cursor.fetchone.return_value = None
+
+    with pytest.raises(handler.DataUnavailable):
+        handler.validate_data_readiness(
+            sales_period("2026-06-01", "2026-06-30"),
+            cursor
+        )
+
+
+def test_empty_sales(verified_sales):
+    cursor = make_coverage_cursor(
+        date(2026, 8, 31), None, None
+    )
+
+    with pytest.raises(handler.DataUnavailable):
+        handler.validate_data_readiness(
+            sales_period("2026-06-01", "2026-06-30"),
+            cursor
+        )
 
 
 def test_sales_summary_success(
-    monkeypatch,
-    verified_sales
+    monkeypatch, verified_sales
 ):
     expected = {
         "currency": "COP",
@@ -114,12 +219,7 @@ def test_sales_summary_success(
     )
 
     assert response["statusCode"] == 200
-
-    body = json.loads(response["body"])
-
-    assert body["data"] == expected
-
-    fetch_mock.assert_called_once()
+    assert json.loads(response["body"])["data"] == expected
 
     params = fetch_mock.call_args.args[0]
 
@@ -129,8 +229,7 @@ def test_sales_summary_success(
 
 
 def test_sales_summary_without_sales(
-    monkeypatch,
-    verified_sales
+    monkeypatch, verified_sales
 ):
     expected = {
         "currency": "COP",
@@ -141,32 +240,21 @@ def test_sales_summary_without_sales(
         "unitsPerTicket": None
     }
 
-    fetch_mock = Mock(return_value=expected)
-
     monkeypatch.setattr(
         handler,
         "fetch_sales_summary",
-        fetch_mock
+        Mock(return_value=expected)
     )
 
     response = invoke(
-        "GET /v1/kpis/sales-summary",
-        "startDate=2026-06-15&endDate=2026-06-15"
+        "GET /v1/kpis/sales-summary", DATES
     )
 
     assert response["statusCode"] == 200
-
-    body = json.loads(response["body"])
-
-    assert body["data"] == expected
-
-    fetch_mock.assert_called_once()
+    assert json.loads(response["body"])["data"] == expected
 
 
-def test_sales_summary_invalid_date(
-    monkeypatch,
-    verified_sales
-):
+def test_invalid_date(monkeypatch):
     fetch_mock = Mock()
 
     monkeypatch.setattr(
@@ -181,27 +269,223 @@ def test_sales_summary_invalid_date(
     )
 
     assert response["statusCode"] == 400
-
     fetch_mock.assert_not_called()
 
 
-def test_sales_summary_outside_coverage(
-    monkeypatch,
-    verified_sales
-):
-    fetch_mock = Mock()
+@pytest.mark.parametrize(
+    "route,query",
+    list(ROUTES.items())
+)
+def test_unavailable_routes(monkeypatch, route, query):
+    connection = Mock(
+        side_effect=handler.DataUnavailable
+    )
 
     monkeypatch.setattr(
-        handler,
-        "fetch_sales_summary",
-        fetch_mock
+        handler, "get_connection", connection
+    )
+
+    monkeypatch.setattr(
+        remaining, "get_connection", connection
+    )
+
+    response = invoke(route, query)
+
+    assert response["statusCode"] == 503
+
+
+def test_filter_options_success(monkeypatch):
+    monkeypatch.setenv(
+        "CATALOG_DATA_VERIFIED", "true"
+    )
+
+    monkeypatch.setattr(
+        remaining,
+        "run",
+        Mock(return_value=[[
+            {
+                "kind": "departments",
+                "id": "05",
+                "name": "Antioquia"
+            },
+            {
+                "kind": "channels",
+                "id": "TIE",
+                "name": "Tienda"
+            }
+        ]])
     )
 
     response = invoke(
-        "GET /v1/kpis/sales-summary",
-        "startDate=2026-07-01&endDate=2026-07-31"
+        "GET /v1/kpis/filter-options"
+    )
+
+    assert response["statusCode"] == 200
+
+    data = json.loads(response["body"])["data"]
+
+    assert data["departments"][0]["id"] == "05"
+    assert data["channels"][0]["id"] == "TIE"
+
+
+def schedule_row(
+    day,
+    opening,
+    closing,
+    state="A",
+    all_day=False
+):
+    return {
+        "storeId": "TEST001",
+        "storeName": "Test Store",
+        "departmentId": "15",
+        "departmentName": "Boyaca",
+        "zoneId": "Z01",
+        "storeFormat": "SUPER",
+        "estado": state,
+        "fecha_apertura": date(2020, 1, 1),
+        "fecha_cierre": None,
+        "dia_semana": day,
+        "hora_apertura": opening,
+        "hora_cierre": closing,
+        "es_24h": all_day
+    }
+
+
+class FixedDateTime(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls(
+            2026, 12, 6, 14, 0,
+            tzinfo=remaining.BOGOTA
+        )
+
+
+@pytest.mark.parametrize(
+    "opening,closing,state,all_day,expected",
+    [
+        (time(8), time(20), "A", False, "open"),
+        (time(8), time(12), "A", False, "closed"),
+        (None, None, "A", False, "closed"),
+        (None, None, "A", True, "open"),
+        (time(8), time(20), "C", False, "closed"),
+        (time(8), time(20), "R", False, "unknown"),
+        (None, time(20), "A", False, "unknown")
+    ]
+)
+def test_open_status(
+    monkeypatch,
+    verified_schedule,
+    opening,
+    closing,
+    state,
+    all_day,
+    expected
+):
+    monkeypatch.setattr(
+        remaining, "datetime", FixedDateTime
+    )
+
+    rows = [
+        schedule_row(6, time(8), time(20)),
+        schedule_row(
+            7, opening, closing,
+            state, all_day
+        )
+    ]
+
+    # Administrative attributes belong to the store,
+    # not to individual schedule rows.
+    for row in rows:
+        row["estado"] = state
+
+    monkeypatch.setattr(
+        remaining,
+        "run",
+        Mock(return_value=(
+            {"fecha_corte": date(2026, 8, 31)},
+            [rows]
+        ))
+    )
+
+    response = invoke(
+        "GET /v1/stores/open-status"
+    )
+
+    assert response["statusCode"] == 200
+
+    data = json.loads(response["body"])["data"]
+
+    assert data["isEstimated"] is True
+    assert data["scheduleSnapshotDate"] == "2026-08-31"
+    assert data["stores"][0]["status"] == expected
+
+
+def test_overnight_schedule(
+    monkeypatch, verified_schedule
+):
+    class EarlyDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(
+                2026, 12, 6, 1, 0,
+                tzinfo=remaining.BOGOTA
+            )
+
+    monkeypatch.setattr(
+        remaining, "datetime", EarlyDateTime
+    )
+
+    rows = [
+        schedule_row(6, time(20), time(3)),
+        schedule_row(7, None, None)
+    ]
+
+    monkeypatch.setattr(
+        remaining,
+        "run",
+        Mock(return_value=(
+            {"fecha_corte": date(2026, 8, 31)},
+            [rows]
+        ))
+    )
+
+    response = invoke(
+        "GET /v1/stores/open-status"
+    )
+
+    assert response["statusCode"] == 200
+
+    data = json.loads(response["body"])["data"]
+
+    assert data["stores"][0]["status"] == "open"
+
+
+def test_missing_schedule_configuration(
+    monkeypatch, verified_schedule
+):
+    monkeypatch.delenv("STORE_ACTIVE_STATUS")
+
+    response = invoke(
+        "GET /v1/stores/open-status"
     )
 
     assert response["statusCode"] == 503
 
-    fetch_mock.assert_not_called()
+
+def test_sql_parameter_format():
+    queries = (
+        Path(__file__).resolve().parents[1]
+        / "queries"
+    )
+
+    invalid = re.compile(
+        r"%\([A-Za-z_][A-Za-z0-9_]*\)\s+s\b"
+    )
+
+    for query in queries.glob("*.sql"):
+        content = query.read_text(encoding="utf-8")
+
+        assert not invalid.search(content), (
+            f"Invalid SQL parameter in {query.name}"
+        )
