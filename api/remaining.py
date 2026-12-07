@@ -28,7 +28,7 @@ def ready(p, cursor):
     from handler import validate_data_readiness
     validate_data_readiness(p, cursor)
 
-def run(p, *names, include_publication=False):
+def run(p, *names, include_publication=False, include_coverage=False):
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -72,6 +72,15 @@ def run(p, *names, include_publication=False):
                 if not publication:
                     raise DataUnavailable()
 
+            coverage = None
+            if include_coverage and os.getenv("SALES_DATA_VERIFIED") == "true":
+                from handler import DataUnavailable, get_sales_coverage
+                try:
+                    start, end = get_sales_coverage(cur)
+                    coverage = {"startDate": start.isoformat(), "endDate": end.isoformat()}
+                except DataUnavailable:
+                    pass
+
             for name in names:
                 query = (Q / (name + ".sql")).read_text(
                     encoding="utf-8"
@@ -79,6 +88,9 @@ def run(p, *names, include_publication=False):
 
                 cur.execute(query, p)
                 out.append(cur.fetchall())
+
+            if include_coverage:
+                return coverage, out
 
             if include_publication:
                 return publication, out
@@ -122,7 +134,7 @@ def sales_map(event):
 def products(event):
     p=validate_sales_filters(event,('limit',)); limit=p['limit']
     if limit is not None and (not re.fullmatch(r'[0-9]{1,4}',limit) or not 1<=int(limit)<=1000): raise ValueError('Invalid limit')
-    require('BRAND_DATA_VERIFIED'); cats,brands,share=run(p,'product_categories','product_brands','product_share'); n=int(limit) if limit else None
+    require('BRAND_DATA_VERIFIED'); cats,brands,share=run(p,'product_categories','product_brands','products_share'); n=int(limit) if limit else None
     return success(dict(topCategories=cats[:n],topBrands=brands[:n],privateLabelSharePercent=share[0]['share'],brandDataStatus='available',privateLabelDataStatus='available'))
 
 def sales_by_time(event):
@@ -132,8 +144,15 @@ def sales_by_time(event):
 
 def filter_options(event):
     parse(event,set()); require('CATALOG_DATA_VERIFIED')
-    rows=run({},'filter_options')[0]; out={k:[] for k in ('zones','departments','storeFormats','channels')}
-    for r in rows: out[r['kind']].append(dict(id=r['id'],name=r['name']))
+    coverage = None
+    if os.getenv('SALES_DATA_VERIFIED') == 'true':
+        coverage, results = run({}, 'filter_options', include_coverage=True)
+    else:
+        results = run({}, 'filter_options')
+    out = {k: [] for k in ('zones', 'departments', 'storeFormats', 'channels')}
+    for row in results[0]:
+        out[row['kind']].append(dict(id=row['id'], name=row['name']))
+    out['salesCoverage'] = coverage
     return success(out)
 
 
