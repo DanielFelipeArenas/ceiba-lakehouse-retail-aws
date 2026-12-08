@@ -3,6 +3,7 @@ import { useState } from "react";
 import styles from "./page.module.css";
 import timeStyles from "./SalesByTime.module.css";
 const weekDays = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const compactPesos = new Intl.NumberFormat("es-CO", {style:"currency",currency:"COP",notation:"compact",maximumFractionDigits:1});
 const pesos = new Intl.NumberFormat("es-CO", {style:"currency",currency:"COP",maximumFractionDigits:0});
 function getCellClass(amount, peak) {
   if (amount === undefined) return timeStyles.emptyCell;
@@ -30,9 +31,9 @@ export default function SalesByTime({ rows, month }) {
     </div>
     {peak === null ? <p role="status">Sin datos para esta selección.</p> : <>
       <p className={timeStyles.peakSummary} aria-live="polite"><strong>Mayor venta acumulada</strong><span>{periods.join(" y ")} · {pesos.format(peak)}{periods.length>1?" por franja":""}</span></p>
-      <div className={styles.tableScroll}><table className={timeStyles.matrix}><caption>Ventas acumuladas por días del mes. El azul más oscuro indica el valor máximo y el guion una franja sin datos.</caption>
+      <div className={styles.tableScroll}><table className={timeStyles.matrix}><caption>Ventas acumuladas por días del mes. El azul más oscuro indica el valor máximo y el guion una franja sin datos. Valores abreviados; sitúa el cursor sobre una celda para ver el importe exacto.</caption>
       <thead><tr><th>Día</th>{hours.map(hour=><th key={hour}>{hour}:00</th>)}</tr></thead><tbody>
-      {weekDays.map((day,index)=><tr key={day}><th scope="row">{day}</th>{hours.map(hour=>{const amount=cells.get(`${index+1}-${hour}`);return <td key={hour} className={getCellClass(amount,peak)}>{amount===undefined?"—":pesos.format(amount)}</td>;})}</tr>)}
+      {weekDays.map((day,index)=><tr key={day}><th scope="row">{day}</th>{hours.map(hour=>{const amount=cells.get(`${index+1}-${hour}`);return <td key={hour} className={getCellClass(amount,peak)} title={amount===undefined?"Sin datos":pesos.format(amount)} aria-label={amount===undefined?"Sin datos":pesos.format(amount)}>{amount===undefined?"—":compactPesos.format(amount)}</td>;})}</tr>)}
       </tbody></table></div>
     </>}
   </section>;

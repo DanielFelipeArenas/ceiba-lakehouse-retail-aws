@@ -1,6 +1,6 @@
 import styles from "./page.module.css";
 const pesos = new Intl.NumberFormat("es-CO", {style:"currency",currency:"COP",maximumFractionDigits:0});
-const percent = new Intl.NumberFormat("es-CO", {style:"percent",maximumFractionDigits:1});
+const percent = new Intl.NumberFormat("es-CO", {style:"percent",minimumFractionDigits:2,maximumFractionDigits:2});
 function ProductRanking({ title, columnLabel, rows }) {
   return <div className={styles.tableScroll}><h3>{title}</h3>
     {rows.length === 0 ? <p className={styles.panelNote}>Sin datos.</p> : <table className={styles.rankingTable} aria-label={title}><thead><tr><th>{columnLabel}</th><th>Ventas netas</th></tr></thead><tbody>

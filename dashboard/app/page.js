@@ -16,7 +16,8 @@ const OpenStores = lazy(() => import("./OpenStores"));
 
 const integerFormat = new Intl.NumberFormat("es-CO");
 const decimalFormat = new Intl.NumberFormat("es-CO", {
-  maximumFractionDigits: 1,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 });
 
 const defaultFilters = {month:"",zoneId:"all",departmentId:"all",storeFormat:"all",channelId:"all"};
@@ -224,7 +225,7 @@ export default function SalesDashboardPage() {
       <section className={styles.panel} aria-busy={catalog.loading}>
         <h2>Periodos publicados</h2>
         <p role="status">{catalog.loading ? "Cargando periodos disponibles…" : catalog.error || "No hay meses completos de ventas publicados o la API aún no informa su cobertura."}</p>
-        {!catalog.loading && <button type="button" className={styles.departmentLink} onClick={catalog.retry}>Actualizar periodos</button>}
+        {!catalog.loading && <button type="button" className={styles.inlineLink} onClick={catalog.retry}>Actualizar periodos</button>}
       </section>
     </main></div>;
   }
@@ -239,19 +240,19 @@ function DashboardContent({ catalog, months }) {
   const summary = summaryRequest.data;
   const summaryValid = summary !== null && typeof summary === "object" && !Array.isArray(summary) && ["netSales","invoiceCount","averageTicket","unitsPerTicket"].every(key=>Object.hasOwn(summary,key)&&(summary[key]===null||Number.isFinite(summary[key])));
   function changeFilter(key,value) {
-    if (key === "channelId") setShowTargets(false);
+    if (key === "channelId" && value !== "all") setShowTargets(false);
     setFilters(current=>({...current,[key]:key === "month" && value === months[0][0] ? "" : value}));
   }
   return (<div className={styles.page}><main className={styles.dashboard}>
     <header className={styles.header}><CeibaBrand /><h1>Tablero de ventas</h1></header>
     <DashboardFilters filters={filters} onChange={changeFilter} onReset={()=>{setFilters(defaultFilters);}} request={catalog} months={months} />
-    <p className={styles.panelNote}>Cobertura publicada: {catalog.data.salesCoverage.startDate} a {catalog.data.salesCoverage.endDate} · <button type="button" className={styles.departmentLink} onClick={catalog.retry}>Actualizar periodos</button></p>
+    <p className={styles.panelNote}>Cobertura publicada: {catalog.data.salesCoverage.startDate} a {catalog.data.salesCoverage.endDate} · <button type="button" className={styles.inlineLink} onClick={catalog.retry}>Actualizar periodos</button></p>
     <SalesCards summary={summaryValid?summary:null} loading={summaryRequest.loading} />
     {(summaryRequest.error||(!summaryRequest.loading&&!summaryValid))&&<div role="status" className={styles.notice}><p>{summaryRequest.error||"La API devolvió un formato de indicadores no reconocido."}</p><button type="button" className={styles.departmentLink} onClick={summaryRequest.retry}>Reintentar</button></div>}
     <div className={`${styles.overviewGrid} report-layout`}>
       <div className="report-column">
         <div className="ranking-block"><RankingPanel filters={filters} onDepartmentChange={id=>changeFilter("departmentId",id)} />
-          {filters.channelId==="all"&&<details onToggle={e=>setShowTargets(e.currentTarget.open)}><summary>Ver todas las metas mensuales</summary>{showTargets&&<SalesTargets filters={filters} />}</details>}
+          {filters.channelId==="all"&&<details className={styles.targetsDisclosure} onToggle={e=>setShowTargets(e.currentTarget.open)}><summary>Ver cumplimiento de metas mensuales</summary>{showTargets&&<SalesTargets key={JSON.stringify([filters.month,filters.zoneId,filters.departmentId,filters.storeFormat])} filters={filters} />}</details>}
         </div>
         <div className="channels-block"><MixPanels filters={filters} /></div>
         <div className="time-block"><DeferredPanel title="Ventas por día y hora"><TimePanel filters={filters} /></DeferredPanel></div>

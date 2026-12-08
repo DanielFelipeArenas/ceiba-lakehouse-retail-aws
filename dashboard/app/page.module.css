@@ -534,3 +534,30 @@
     transition: none;
   }
 }
+/* Component refinements; original two-column layout retained. */
+.pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-top:.8rem; color:var(--muted); font-size:.82rem; }
+.pagination > div { display:flex; align-items:center; gap:.55rem; }
+.pagination button { padding:.35rem .6rem; border:1px solid var(--border); border-radius:.4rem; background:#fff; color:var(--navy); font:inherit; cursor:pointer; }
+.pagination button:disabled { opacity:.45; cursor:default; }
+.inlineLink { display:inline; padding:0; border:0; background:none; color:var(--blue-dark); font:inherit; text-decoration:underline; cursor:pointer; }
+.targetSummary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; margin-bottom:.75rem; }
+.targetSummary > div { background:#eaf1f8; padding:.7rem; border-radius:.55rem; display:grid; gap:.25rem; }
+.targetSummary span { color:var(--muted); font-size:.8rem; }
+.targetSummary strong { color:var(--navy); font-size:clamp(.95rem,1.5vw,1.2rem); overflow-wrap:anywhere; }
+.mapCanvas { height:clamp(18rem,28vw,26rem); }
+.mapValues { max-height:10rem; overflow:auto; }
+.page details > summary { cursor:pointer; color:var(--blue-dark); font-size:.85rem; margin:.55rem 0; }
+@media(max-width:420px){.targetSummary{grid-template-columns:minmax(0,1fr);}}
+
+.paymentOverview { display:grid; grid-template-columns:minmax(0,1fr); gap:.75rem; }
+.paymentDonut { width:min(100%,11rem); aspect-ratio:1; border-radius:50%; display:grid; place-items:center; margin-inline:auto; }
+.paymentDonut > div { width:72%; aspect-ratio:1; border-radius:50%; background:#fff; display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; padding:.25rem; }
+.paymentDonut span { font-size:.72rem; color:var(--muted); }
+.paymentDonut strong { font-size:.78rem; color:var(--navy); overflow-wrap:anywhere; }
+.paymentSwatch { display:inline-block; width:.65rem; height:.65rem; margin-right:.4rem; border-radius:50%; }
+@media(min-width:1250px){.paymentOverview:has(.paymentDonut){grid-template-columns:10rem minmax(0,1fr); align-items:center;}}
+
+.targetsDisclosure { margin-top:var(--gap); min-width:0; }
+.page .targetsDisclosure > summary { padding:.7rem .9rem; border:1px solid #d5e1ee; border-radius:.65rem; background:#fff; font-weight:600; margin:0; }
+.targetsDisclosure[open] > summary { margin-bottom:.65rem; }
+.targetsDisclosure > summary:focus-visible { outline:2px solid #397ca3; outline-offset:2px; }

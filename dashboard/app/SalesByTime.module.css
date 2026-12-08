@@ -148,3 +148,6 @@
     box-shadow: 0 6px 14px -6px rgb(15 41 66 / 45%);
   }
 }
+.matrix th,.matrix td { padding:.4rem .25rem; font-size:.78rem; }
+.matrix th:first-child { position:sticky; left:0; z-index:2; background:#edf2f8; }
+.matrix tbody th:first-child { background:#fff; }
