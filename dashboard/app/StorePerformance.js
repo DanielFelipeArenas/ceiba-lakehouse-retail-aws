@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import Pagination from "./Pagination";
 import { getDepartmentColor } from "./departmentColors";
 import styles from "./StorePerformance.module.css";
 
@@ -13,6 +15,9 @@ function pesos(value) {
 }
 
 export default function StorePerformance({ ranking, channelSelected, onDepartmentChange }) {
+  const [page, setPage] = useState(0);
+  const size = 10;
+  const current = Math.min(page, Math.max(0, Math.ceil(ranking.length / size) - 1));
   return (
     <section className={styles.panel} aria-labelledby="ranking-heading">
       <h2 id="ranking-heading">Desempeño de tiendas</h2>
@@ -45,9 +50,9 @@ export default function StorePerformance({ ranking, channelSelected, onDepartmen
           </thead>
 
           <tbody>
-            {ranking.map((store, index) => (
+            {ranking.slice(current * size, (current + 1) * size).map((store, index) => (
               <tr key={store.id}>
-                <td>{index + 1}</td>
+                <td>{current * size + index + 1}</td>
                 <th scope="row">
                   <span className={styles.storeName}>{store.name}</span>
                   <button
@@ -94,6 +99,7 @@ export default function StorePerformance({ ranking, channelSelected, onDepartmen
           </tbody>
         </table>
       </div>
+      <Pagination page={current} count={ranking.length} size={size} onChange={setPage} />
     </section>
   );
 }

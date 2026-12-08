@@ -36,3 +36,5 @@
   border: 1px solid;
   border-radius: 50%;
 }
+.legend { width:100%; }
+.legend ul { max-height:8rem; overflow:auto; }

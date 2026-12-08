@@ -13,7 +13,7 @@ const currency = new Intl.NumberFormat("es-CO", {
 });
 
 function markerRadius(sales) {
-  return Math.max(5, Math.min(45, Math.sqrt(Math.max(0, sales) / 10000000) * 21));
+  return Math.max(5, Math.min(22, Math.sqrt(Math.max(0, sales) / 10000000) * 5));
 }
 
 export default function SalesMap({ items, unmappedNetSales }) {
@@ -109,7 +109,7 @@ export default function SalesMap({ items, unmappedNetSales }) {
         radius: markerRadius(point.sales),
         color: color.border,
         fillColor: color.fill,
-        fillOpacity: 0.76,
+        fillOpacity: 0.55,
         weight: 2,
       })
         .bindPopup(popup)
@@ -136,7 +136,7 @@ export default function SalesMap({ items, unmappedNetSales }) {
       <div className={mapStyles.mapKey}>
         <p>A mayor tamaño del círculo, mayores ventas.</p>
 
-        <ul aria-label="Colores por departamento">
+        <details className={mapStyles.legend} open={visibleDepartments.length <= 5 ? true : undefined}><summary>Colores por departamento ({visibleDepartments.length})</summary><ul aria-label="Colores por departamento">
           {visibleDepartments.map(([name, id]) => {
             const color = getDepartmentColor(id);
 
@@ -154,7 +154,7 @@ export default function SalesMap({ items, unmappedNetSales }) {
               </li>
             );
           })}
-        </ul>
+        </ul></details>
       </div>
 
       {failed ? (
@@ -170,7 +170,7 @@ export default function SalesMap({ items, unmappedNetSales }) {
         />
       )}
 
-      <ul className={styles.mapValues} aria-label="Ventas por municipio">
+      <details open={points.length <= 5 ? true : undefined}><summary>Ver ventas por municipio ({points.length})</summary><ul className={styles.mapValues} aria-label="Ventas por municipio">
         {points.map((point) => (
           <li key={point.key}>
             <span>
@@ -180,7 +180,7 @@ export default function SalesMap({ items, unmappedNetSales }) {
             <strong>{currency.format(point.sales)}</strong>
           </li>
         ))}
-      </ul>
+      </ul></details>
       {points.length === 0 && <p className={styles.panelNote}>Sin ventas por municipio para esta selección.</p>}
       {unmappedNetSales !== 0 && <p className={styles.panelNote}>Ventas sin municipio identificado: {currency.format(unmappedNetSales)}</p>}
       <p className={styles.panelNote}>Ubicaciones representativas de tiendas, no centroides municipales.</p>
