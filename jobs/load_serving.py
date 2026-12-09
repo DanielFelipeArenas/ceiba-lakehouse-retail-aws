@@ -1,4 +1,5 @@
 """Publica una instantánea Gold completa en PostgreSQL usando una transacción."""
+import boto3
 import argparse
 import json
 import logging
@@ -75,7 +76,6 @@ def cargar(spark, args):
     jvm = spark.sparkContext._jvm
     props = jvm.java.util.Properties()
     if args.secret_name:
-        import boto3
         secret = json.loads(boto3.client("secretsmanager").get_secret_value(
             SecretId=args.secret_name)["SecretString"])
         url = f"jdbc:postgresql://{secret['host']}:{secret.get('port', 5432)}/{secret['dbname']}"
